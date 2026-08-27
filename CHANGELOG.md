@@ -1,3 +1,7 @@
+## Unreleased
+
+* Add `DragSelectGridView.enableSelectionModeDrag` (defaults to `false`): once selection mode is active, an immediate drag along the axis perpendicular to `scrollDirection` continues range selection without requiring another long-press ([#41](https://github.com/hcbpassos/drag_select_grid_view/pull/41)).
+
 ## [0.7.8] - 18/12/2026
 
 * Fix the back button throwing, and not popping the route, after the grid is removed from the tree while items are selected ([#72](https://github.com/hcbpassos/drag_select_grid_view/issues/72)).
