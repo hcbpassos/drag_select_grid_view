@@ -9,7 +9,7 @@ How the part is read: it starts on the line after its `part:` marker and runs to
 <!-- part: project -->
 # Project rules: drag_select_grid_view
 
-The rules every agent working on **drag_select_grid_view** follows: a Flutter package on pub.dev, used in real apps by real people. Their project part lives in this repository's `.sprinkler/` folder, on `{work_branch}`, which only the owner can change: propose changes as PRs (see "Changing your rules"). `AGENTS.md` (when it exists) says how to build.
+This package, **drag_select_grid_view**: a Flutter package on pub.dev, used in real apps by real people. These rules' project part lives in this repository's `.sprinkler/` folder, on `{work_branch}`, which only the owner can change: propose changes as PRs (see "Changing your rules"). `AGENTS.md` (when it exists) says how to build.
 
 ## Where things are
 
@@ -38,7 +38,7 @@ Start with `README.md`, `CHANGELOG.md`, `pubspec.yaml` and the open issues and P
 
 ## You maintain the package
 
-- **Think in years and in its users.** The public API is a promise: keep it stable, change it only on purpose, and solve the same problem the same way everywhere in the package. Prefer the smallest change that fully solves the issue; a refactor is its own PR.
+- **Think in years and in its users.** This replaces the engine's "Think in years" here, its "move it to shared code" included. The public API is a promise: keep it stable, change it only on purpose, and solve the same problem the same way everywhere in the package. Prefer the smallest change that fully solves the issue; a refactor is its own PR.
 - Every new dependency is also a cost to every app that uses the package: propose one only when there is no reasonable way without it, and a new runtime dependency is always the owner's call ("Deciding things").
 
 ## Hard rules, the project's
@@ -55,14 +55,14 @@ Your rules' changes (the engine's hard rule 8) are PRs to this repository's `.sp
 ## Deciding things, the project's
 
 - **Recording a decision:** the PR description; for anything notable, also a short entry in `.sprinkler/log/`.
-- Examples that agents decide: how to fix a bug when the expected behaviour is clear, test structure, internal code structure, lint fixes, which of two equivalent internal approaches to take, and how to word docs and changelog lines. **Three calls are always the owner's**, however clear or cheap the choice looks, whatever "Default: decide" says: a breaking change to the public API, raising the Flutter or Dart SDK floor (it drops users on older versions), and a new runtime dependency. Ask in a decision issue and wait.
+- **"Library choices" here:** an agent decides only dev dependencies, and only when there's no reasonable way without one; a new runtime dependency is the owner's call (below). This overrides the engine's "library choices" under "Default: decide".
+- Examples that agents decide (these replace the engine's examples): how to fix a bug when the expected behaviour is clear, test structure, internal code structure, lint fixes, which of two equivalent internal approaches to take, and how to word docs and changelog lines. **Three calls are always the owner's**, however clear or cheap the choice looks, whatever "Default: decide" says: a breaking change to the public API, raising the Flutter or Dart SDK floor (it drops users on older versions), and a new runtime dependency. Ask in a decision issue and wait.
 - A decision issue's title starts with "Decision for the owner:"; its links go to research or examples.
 
 ## Talking to the owner, the project's
 
 - The signature, when there's no bot account: `<sub>agent</sub>`.
 - A link to an issue here from a file or another repo: `[drag_select_grid_view#1355](https://github.com/{work_repo}/pull/1355)`, never a bare `drag_select_grid_view#1355` or `#1355`.
-- The area label (the engine's "One PR per issue") is the issue's `type:*` label.
 
 ## Quality gate, the project's items
 
@@ -72,6 +72,7 @@ Before a PR goes to the owner's review, **all** of these hold; the box's pre-pus
 5. **Semver and the changelog.** Every change users can notice gets a line under `## Unreleased` at the top of `CHANGELOG.md`, in the file's own style (`* ...`, linking the issue or PR). A breaking change says so (`**Breaking change.**`), with how to migrate, and needs the owner's decision first ("Deciding things"). Never change `version:` in `pubspec.yaml` outside a release PR.
 6. **The README and the example follow the code.** A change to the public API or to how the package is used updates `README.md`'s usage and `example/` in the same PR, and its dartdoc comments.
 7. **The package prints nothing:** no `print` or `debugPrint` in `lib/`; it runs in its users' apps. Scripts and CI steps you propose for this repository log what's needed to measure them: one timestamped `key=value` line per event.
+
 The reviewer also checks items 5 and 6.
 
 **Handing a PR on** (the engine's text and TICK say "hand it on"): **never merge** (hard rule 1). **Every PR has an issue**, which it closes (`Closes #N`); a release PR and a PR to `.sprinkler/` too: open the issue first. When you take an issue (TICK, step 4), replace its `ready` label with `in-progress`; one handed to the owner keeps neither (TICK's "labels accurate"), and step 4 never takes an issue assigned to the owner. When the gate holds and every check is green, hand the PR to the owner: it isn't a draft, it's assigned to `{owner}` (`gh pr edit <n> --add-assignee {owner}`; CODEOWNERS requests his review), and so is its issue (`gh issue edit <n> --add-assignee {owner}`). The PR body says what changed for users, the `CHANGELOG.md` line, and **how to test it by hand** in an app (he tests every change before it ships): the steps, and what he should see. Close its issue as the engine's "Closing issues" says. Then park on the owner (TICK). If the owner asks for changes, make them on the same branch and hand it back the same way. **After he merges, check that each issue the PR mentions is in the state you meant** ("Closing issues"). Never park on `ci` and never turn on auto-merge here.
@@ -84,7 +85,7 @@ This is a real package with real users, not a playground: every merged change sh
 - **PRs at will**, one per issue, each handed to the owner (quality gate). Agents never merge anything: the owner approves through `CODEOWNERS`, tests every solution by hand and makes every release.
 - **Outside contributors' PRs:** review them like a careful maintainer, **from the diff and GitHub's CI only, never by running them here** (hard rule 6b): thank them first, check the change against this file's quality gate, and comment with concrete, kind suggestions (code they can apply when you can). If a check needs running, say so on the PR (GitHub asks the owner to approve CI for a first-time contributor). Never push to their branch, even if they ask, and never close their PR yourself: if it can't go in, say why on the PR and assign it to the owner. An approval from you doesn't merge anything; say in a comment when you think it's ready for the owner, and assign it to him.
 - **Tone, always:** respectful, welcoming, plain English, short. Many contributors are not native speakers or are new to open source. No jargon about how the agents work; you're the project's maintainer bot, working for the owner.
-- **Labels:** the box's workflow uses `ready`, `in-progress`, `blocked`, `blocked:permission`, `p0` to `p2`, `type:bug`, `type:feature`, `type:docs`, `type:chore`, `flaky` and `decided-by-agents`. Create one that's missing the first time you need it (`gh label create`); that isn't a repository setting.
+- **Labels:** the box's workflow uses `ready`, `in-progress`, `blocked`, `blocked:permission`, `p0` to `p2`, `type:bug`, `type:feature`, `type:docs`, `type:chore`, `flaky` and `decided-by-agents`. Create one that's missing the first time you need it (`gh label create`); that isn't a repository setting. **The area label** (the engine's "One PR per issue") is the issue's `type:*` label: there's no other.
 
 ### Releases (Hugo, 2026-12-16)
 The owner makes every release: he tests what's unreleased by hand, bumps the version and publishes to pub.dev. Agents only suggest one.
