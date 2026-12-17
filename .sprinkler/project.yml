@@ -28,3 +28,6 @@ files:
 seam:                                 # what the engine must never name, and its ways out of itself
   names: 'drag.?select|hcbpassos|lgtmato'
   paths: '\.\./|(^|[^.])\.\.\\|~/control\b|\$HOME/control\b|/home/[a-z]+/(control|drag)'
+release:                              # where the owner's tools (status, report) look for unreleased work; nothing on the box reads them
+  changelog: CHANGELOG.md             # its "## Unreleased" section, on the work branch
+  pub_package: drag_select_grid_view  # the latest version on pub.dev
