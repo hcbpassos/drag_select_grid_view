@@ -1,3 +1,5 @@
+// Deprecated since Flutter 3.47; moving to material_ui: https://github.com/hcbpassos/drag_select_grid_view/issues/48
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 

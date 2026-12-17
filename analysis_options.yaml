@@ -1,14 +1,5 @@
 analyzer:
   exclude:
     - build/**
-  errors:
-    # Flutter 3.47 deprecated `package:flutter/material.dart` in favour of the
-    # `material_ui` package. Only `example/` and `test/` import it (`lib/`
-    # doesn't), and migrating raises the Flutter version needed to work on the
-    # package: the owner's call, in
-    # https://github.com/hcbpassos/drag_select_grid_view/issues/48.
-    # The analyzer can't ignore one deprecated member, so this hides every
-    # deprecation until it's removed.
-    deprecated_member_use: ignore
 
 include: package:flutter_lints/flutter.yaml
