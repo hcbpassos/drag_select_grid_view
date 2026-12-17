@@ -1,0 +1,30 @@
+# drag_select_grid_view's manifest for the agent box (sprinkler): who owns the project, where its repositories are,
+# how its changes are checked, and where its agents' files live. The box validates every key before it runs anything,
+# and reads this file only from the default branch, which only the owner can change.
+# File paths under `files` are relative to the repository's root. This repository is both the project's control repo
+# (its rules, in .sprinkler/) and its work repo (the package).
+owner: hcbpassos
+bot: lgtmato
+control_repo: hcbpassos/drag_select_grid_view
+control_path: control                 # the box's read-only copy of this repository, refreshed every run (~/control)
+control_branch: master
+work_repo:
+  repo: hcbpassos/drag_select_grid_view
+  path: drag_select_grid_view         # the agents' work clone (one segment: the control repo is the work repo)
+  branch: master                      # the branch the agents work from and open PRs against
+checks:                               # run by the box's pre-push hook from the repository's root; {base} is where the push starts
+  lint_changed: 'if git diff --quiet {base} HEAD -- "*.dart" pubspec.yaml analysis_options.yaml; then echo "lint: no Dart change since {base}"; else dart format --output=none --set-exit-if-changed . && flutter analyze; fi'
+  test_changed: 'if git diff --quiet {base} HEAD -- "*.dart" pubspec.yaml; then echo "test: no Dart change since {base}"; else flutter test; fi'
+  tree_env: SPRINKLER_TREE            # required by the box; these checks don't skip trees
+  docs_only: '^(\.sprinkler/|.*\.md$)'   # a push touching only these gets the lint check alone
+  test_paths: [test, .github]         # tests and CI
+review:
+  repo_name: drag_select_grid_view (a Flutter package)   # "the reviewer of one change in the <repo_name> repository"
+files:
+  rules: .sprinkler/rules.md          # this project's parts of the agents' rules and TICK prompt
+  tick: .sprinkler/tick.md
+  toolchains: .sprinkler/toolchains.sh   # Flutter for the agents, run by the box's setup
+  rules_dir: .sprinkler               # a resumed session is told what changed here
+seam:                                 # what the engine must never name, and its ways out of itself
+  names: 'drag.?select|hcbpassos|lgtmato'
+  paths: '\.\./|(^|[^.])\.\.\\|~/control\b|\$HOME/control\b|/home/[a-z]+/(control|drag)'

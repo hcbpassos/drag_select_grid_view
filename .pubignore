@@ -1,4 +1,6 @@
 MODERNIZATION_PLAN.md
+# The agent box's files (rules, toolchains script, log): pub already leaves out dot folders; listed so it stays out
+.sprinkler/
 coverage/
 build/
 media/
