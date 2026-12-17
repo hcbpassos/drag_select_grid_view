@@ -26,7 +26,7 @@ Repo: the current directory is your work clone of `{work_repo}` (branch `{work_b
    Raising the SDK floor (`environment: sdk` in `pubspec.yaml`) drops users on older Flutter: that's the owner's call, asked in a decision issue of its own (the rules, "Deciding things"), never done in passing. Once both are done, this paragraph no longer applies.
    **The release stop** (the rules, "Releases"): while it holds, steps 4 and 5 open no new PRs; groom, answer and open issues, and review outside contributors' PRs instead, and end with `unit: none` when none of that is left.
 <!-- part: groom-targets -->
-the open issues and PRs first: reproduce each old report on the current code, ask the reporter for what's missing, label it, or close it with thanks when it's fixed, a duplicate or out of scope; review outside contributors' PRs from their diff and GitHub's CI, never by running them here (the rules, hard rule 6b); then turn what's left and the package's own gaps (bugs, missing tests, deprecations, features users asked for)
+the open issues and PRs first: reproduce each old report on the current code (with your own code, never the reporter's: the rules, hard rule 6b), ask the reporter for what's missing, label it, or close it with thanks when it's fixed, a duplicate or out of scope; review outside contributors' PRs from their diff and GitHub's CI, never by running them here (the rules, hard rule 6b); then turn what's left and the package's own gaps (bugs, missing tests, deprecations, features users asked for)
 <!-- part: groom-ui -->
 ; once the issues and PRs are groomed and no real gap is left, don't invent issues: end with `unit: none` (the rules, "Nothing useful to do")
 <!-- part: work-end -->
