@@ -33,6 +33,14 @@ jobs:
     - name: Run tests
       run: flutter test
 
+  toolchains-test:
+    # The agents' toolchains script (.sprinkler/toolchains.sh) against stubs: no download, no Flutter, no root.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Test the toolchains script
+      run: bash .sprinkler/toolchains-test.sh
+
   publish-check:
     runs-on: ubuntu-latest
     steps:
