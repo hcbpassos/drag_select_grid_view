@@ -9,8 +9,9 @@
 # Root downloads and checks; everything in the SDK is written, run and read as the user, never as root (the agents own
 # it and can change it): the archive is unpacked from stdin by the user, and every flutter, dart, git or du call goes
 # through PROJECT_AS_USER, with a timeout.
-# Steps: the latest stable release from Flutter's releases_linux.json; kept when the SDK's git HEAD is already that
-# release's commit, else downloaded, its sha256 checked, unpacked beside the old one and swapped in; analytics off, CLI
+# Steps: the latest stable release from Flutter's releases_linux.json (its x64 archive); kept when the SDK's git HEAD is
+# already that release's commit and its tracked files are unchanged, else downloaded, its sha256 checked, unpacked
+# beside the old one and swapped in; analytics off, CLI
 # animations off, every platform off (the package is tested with `flutter test`, which needs none); `flutter precache
 # --universal`; the PATH line written to PROJECT_PROFILE; a smoke test in a throwaway package (flutter test, flutter
 # analyze, dart format); the SDK's and the pub cache's sizes. Idempotent: a second run keeps the SDK and redoes the rest.
@@ -29,7 +30,7 @@ for v in PROJECT_USER PROJECT_HOME PROJECT_PROFILE PROJECT_AS_USER; do [ -n "${!
 AS=$PROJECT_AS_USER H=$PROJECT_HOME SDK=$PROJECT_HOME/flutter
 # What Flutter's own scripts need (its Linux requirements), from the system: none is installed here.
 for t in curl git tar xz unzip python3 sha256sum timeout; do command -v "$t" >/dev/null || die tools "reason=missing:$t"; done
-u() { local s=$1; shift; "$AS" timeout "$s" "$@"; }   # as the user, at most $s seconds
+u() { local s=$1; shift; "$AS" timeout -k 10 "$s" "$@"; }   # as the user, at most $s seconds (then killed, 10 s after)
 fl() { local s=$1; shift; u "$s" "$SDK/bin/flutter" "$@"; }
 
 # The release: base_url, the stable commit, and that release's archive and sha256.
@@ -40,7 +41,7 @@ read -r base hash ver archive sum < <(python3 - "$W/releases.json" <<'PY'
 import json, re, sys
 d = json.load(open(sys.argv[1]))
 h = d["current_release"]["stable"]
-r = next(x for x in d["releases"] if x["hash"] == h and x["channel"] == "stable")
+r = next(x for x in d["releases"] if x["hash"] == h and x["channel"] == "stable" and x.get("dart_sdk_arch") == "x64")
 ok = (re.fullmatch(r"https://[A-Za-z0-9./_-]+", d["base_url"]) and re.fullmatch(r"[0-9a-f]{40}", h)
       and re.fullmatch(r"[0-9][0-9A-Za-z.+-]*", r["version"]) and re.fullmatch(r"[A-Za-z0-9._/-]+\.tar\.xz", r["archive"])
       and ".." not in r["archive"] and re.fullmatch(r"[0-9a-f]{64}", r["sha256"]))
@@ -51,10 +52,14 @@ PY
 [ -n "${sum:-}" ] || die releases "reason=parse"
 
 # Kept or installed. The SDK's HEAD is read as the user (git refuses another owner's repository, and root reads nothing
-# the agents can change); an answer that isn't a commit id counts as none.
+# the agents can change); an answer that isn't a commit id counts as none. Kept only when its tracked files are as the
+# release has them too (staged or not; bin/cache and the like are ignored files, not tracked): an agent may have
+# edited bin/flutter or the framework while debugging.
 had=$(u 60 git -C "$SDK" rev-parse HEAD 2>/dev/null) || had=""
 [[ "$had" =~ ^[0-9a-f]{40}$ ]] || had=none
-if [ "$had" = "$hash" ]; then
+clean=0
+if [ "$had" = "$hash" ] && u 120 git -C "$SDK" diff --quiet HEAD -- && u 120 git -C "$SDK" diff --cached --quiet --; then clean=1; fi
+if [ "$clean" = 1 ]; then
   log "toolchain name=flutter want=$ver had=$had action=kept"
 else
   curl -fsSL --retry 3 --max-time 1800 -o "$W/flutter.tar.xz" "$base/$archive" || die download "url=$base/$archive"
@@ -63,11 +68,12 @@ else
   # Unpacked by the user into a fresh folder of its home, then swapped in; a failure leaves the old SDK in place.
   new=$(u 60 mktemp -d "$H/.flutter-new.XXXXXX") && [[ "$new" == "$H/.flutter-new."* ]] || die stage
   u 1800 tar -xJ -C "$new" <"$W/flutter.tar.xz" || { u 600 rm -rf -- "$new"; die unpack; }
-  u 120 bash -c 'set -e; [ -d "$1/flutter/bin" ]; rm -rf -- "$2.old"; if [ -e "$2" ]; then mv -- "$2" "$2.old"; fi
+  u 120 bash -c 'set -e; [ -d "$1/flutter/bin" ]; rm -rf -- "$2.old"; if [ -e "$2" ] || [ -L "$2" ]; then mv -- "$2" "$2.old"; fi
     mv -- "$1/flutter" "$2"; rmdir -- "$1"; rm -rf -- "$2.old"' swap "$new" "$SDK" || { u 600 rm -rf -- "$new"; die swap; }
   now=$(u 60 git -C "$SDK" rev-parse HEAD 2>/dev/null) || now=""
   [ "$now" = "$hash" ] || die verify "want=$hash got=${now:-none}"
-  log "toolchain name=flutter want=$ver had=$had action=installed sha256=${sum:0:12}"
+  why=release; [ "$had" = none ] && why=none; [ "$had" = "$hash" ] && why=changed   # why: no SDK, another release, or edited
+  log "toolchain name=flutter want=$ver had=$had action=installed reason=$why sha256=${sum:0:12}"
 fi
 
 # Settings, in the user's own config (a session gets only PATH and LANG from the profile). Every flag here is in
