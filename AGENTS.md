@@ -20,8 +20,8 @@ flutter pub publish --dry-run                     # what pub.dev would get
 
 If you changed `example/`, also run `flutter analyze` in `example/`.
 All of them must pass after your last change and before every push; never skip
-the pre-push hook (`--no-verify`). CI (`.github/workflows/main.yml`) runs the
-same on every PR.
+the pre-push hook (`--no-verify`). CI (`.github/workflows/main.yml`) runs
+format, analyze (root only), test and the publish dry-run on every PR.
 
 ## Structure
 
@@ -40,11 +40,11 @@ example/                         a small app using the package by path (`path: .
 - File names are `snake_case.dart`, one main class per file; a test file is
   named after the file it tests, with `_test` (`selection.dart` →
   `selection_test.dart`).
-- Test descriptions are double-quoted sentences: `test("Clears the grid
-  selection.", ...)`. Widget behaviour is tested with `testWidgets` and the
+- Test descriptions are mostly double-quoted sentences: `test("Clears the grid
+  selection.", ...)`; follow the file you're in. Widget behaviour is tested with `testWidgets` and the
   helpers in `test/src/test_utils.dart`.
-- `lib/` imports only Flutter's `widgets`, `gestures` and `foundation`
-  libraries and `package:collection`, never Material. Only the tests and
+- `lib/` imports only `dart:` core libraries, Flutter's `widgets`, `gestures`
+  and `foundation` libraries and `package:collection`, never Material. Only the tests and
   `example/` use Material.
 - Public members have dartdoc comments (`///`); add one to every new one.
 - The package prints nothing: no `print` or `debugPrint` in `lib/`.
