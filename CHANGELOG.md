@@ -1,3 +1,7 @@
+## Unreleased
+
+* Declare Flutter 3.24 (Dart 3.5) as the minimum version, the oldest the package has built on since 0.7.0: on older Flutter, pub now reports a version-solving error instead of installing a version that fails to compile ([#58](https://github.com/hcbpassos/drag_select_grid_view/issues/58)).
+
 ## [0.7.7] - 27/08/2026
 
 * Silence `cacheExtent` deprecation warnings introduced by Flutter 3.41, restoring the full pub.dev static analysis score. No functional changes.

@@ -10,16 +10,16 @@ topics:
   - widget
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  # Flutter 3.24 is the oldest that builds lib/: it passes hitTestBehavior to GridView.builder, new in 3.24.
+  # https://github.com/hcbpassos/drag_select_grid_view/issues/68
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
 
 dependencies:
   flutter:
     sdk: flutter
 
-  # Flutter pins collection: 1.18.0 is the version Flutter 3.16 ships, so this lower bound makes 3.16 the oldest
-  # Flutter the package resolves on. The code needs only 1.15.0 (SetEquality, firstWhereOrNull); widening it waits
-  # on checking the package on older Flutter:
-  # https://github.com/hcbpassos/drag_select_grid_view/issues/58
+  # Flutter pins collection; 1.18.0 is the version Flutter 3.24, the oldest supported, ships.
   collection: ^1.18.0
 
 dev_dependencies:
