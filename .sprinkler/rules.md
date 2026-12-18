@@ -83,7 +83,7 @@ The reviewer also checks items 5 and 6.
 - Every check on the last commit is green, and the branch is up to date with `{work_branch}` if GitHub requires it. If it isn't, don't update it yourself (that's a push): say so on the PR and leave it to him.
 - He left no comment after the approval asking for something more, or to wait.
 
-Merge with a merge commit, as he does: `gh pr merge <n> --merge --delete-branch` (never `--admin`, never `--auto`). Then check the issues ("Closing issues") and end with `unit: done`. If GitHub refuses the merge, don't work around it: comment the error on the PR, leave it assigned to him, and end the unit.
+Merge by squashing, the repository's only merge method: `gh pr merge <n> --squash --delete-branch` (never `--admin`, never `--auto`). Then check the issues ("Closing issues") and end with `unit: done`. If GitHub refuses the merge, don't work around it: comment the error on the PR, leave it assigned to him, and end the unit.
 
 ## Working in the open (Hugo, 2026-12-16)
 
