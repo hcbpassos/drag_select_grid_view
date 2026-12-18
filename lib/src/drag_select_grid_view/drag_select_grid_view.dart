@@ -331,6 +331,8 @@ class DragSelectGridViewState extends State<DragSelectGridView>
           addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
           addRepaintBoundaries: widget.addRepaintBoundaries,
           addSemanticIndexes: widget.addSemanticIndexes,
+          // Deprecated since Flutter 3.41 in favour of `scrollCacheExtent`,
+          // which older Flutter versions the package supports don't have.
           // ignore: deprecated_member_use
           cacheExtent: widget.cacheExtent,
           semanticChildCount: widget.semanticChildCount,
