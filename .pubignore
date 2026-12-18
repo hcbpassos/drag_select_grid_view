@@ -1,6 +1,8 @@
 # pub reads this file instead of .gitignore, so the lock file, logs, API docs and platform folders .gitignore keeps
 # out are listed here too.
 MODERNIZATION_PLAN.md
+# For agents and contributors working on the package, not for its users
+AGENTS.md
 # The agent box's files (rules, toolchains script, log): pub already leaves out dot folders; listed so it stays out
 .sprinkler/
 pubspec.lock
