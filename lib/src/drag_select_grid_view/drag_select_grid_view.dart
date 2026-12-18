@@ -256,6 +256,10 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   LongPressMoveUpdateDetails? _lastMoveUpdateDetails;
   LocalHistoryEntry? _historyEntry;
 
+  /// The route [_historyEntry] was added to, kept so that [dispose] can remove
+  /// it: [ModalRoute.of] can't be called there.
+  ModalRoute<Object?>? _historyRoute;
+
   DragSelectGridViewController? get _gridController => widget.gridController;
 
   /// Indexes selected by dragging or tapping.
@@ -299,6 +303,7 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   @override
   void dispose() {
     _gridController?.removeListener(_onSelectionChanged);
+    _removeLocalHistoryEntryOnDispose();
     if (widget._ownsScrollController) {
       scrollController.dispose();
     }
@@ -442,21 +447,37 @@ class DragSelectGridViewState extends State<DragSelectGridView>
         final entry = LocalHistoryEntry(
           impliesAppBarDismissal: widget.impliesAppBarDismissal,
           onRemove: () {
+            // Removed by [_removeLocalHistoryEntryOnDispose]: the state is
+            // going away, so there's no selection left to clear.
+            if (_historyEntry == null) return;
             setState(_selectionManager.clear);
             _notifySelectionChange();
             _historyEntry = null;
+            _historyRoute = null;
           },
         );
         route.addLocalHistoryEntry(entry);
         _historyEntry = entry;
+        _historyRoute = route;
       }
     } else {
       final entry = _historyEntry;
       if (entry != null) {
         route.removeLocalHistoryEntry(entry);
         _historyEntry = null;
+        _historyRoute = null;
       }
     }
+  }
+
+  /// Removes [_historyEntry] from its route, so that the next back press pops
+  /// the route instead of reaching this disposed state.
+  void _removeLocalHistoryEntryOnDispose() {
+    final entry = _historyEntry;
+    final route = _historyRoute;
+    _historyEntry = null;
+    _historyRoute = null;
+    if (entry != null) route?.removeLocalHistoryEntry(entry);
   }
 
   int _findIndexOfSelectable(Offset offset) {

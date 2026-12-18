@@ -1189,6 +1189,66 @@ void main() {
         },
         skip: false,
       );
+
+      testWidgets(
+        "Given that the grid has an item selected, "
+        "when the grid is removed from the tree, "
+        "then the widget removes the local history entry, "
+        "and the next back press pops the route.",
+        (tester) async {
+          final controller = DragSelectGridViewController();
+          addTearDown(controller.dispose);
+          var showGrid = true;
+          late StateSetter setShowGrid;
+
+          await tester.pumpWidget(
+            const MaterialApp(home: Text('home')),
+          );
+          final navigator =
+              tester.state<NavigatorState>(find.byType(Navigator));
+          navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => StatefulBuilder(
+                builder: (context, setState) {
+                  setShowGrid = setState;
+                  if (!showGrid) return const Text('no grid');
+                  return DragSelectGridView(
+                    gridController: controller,
+                    itemCount: 12,
+                    itemBuilder: (_, index, __) => Container(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final route = ModalRoute.of(tester.element(gridFinder))!;
+
+          // Given that the grid has an item selected,
+          controller.value = Selection(const {0});
+          await tester.pump();
+          expect(route.willHandlePopInternally, isTrue);
+
+          // when the grid is removed from the tree,
+          setShowGrid(() => showGrid = false);
+          await tester.pump();
+
+          // then the widget removes the local history entry,
+          expect(route.willHandlePopInternally, isFalse);
+
+          // and the next back press pops the route.
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(find.text('no grid'), findsNothing);
+          expect(find.text('home'), findsOneWidget);
+        },
+        skip: false,
+      );
     });
   });
 
