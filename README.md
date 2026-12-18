@@ -93,6 +93,8 @@ Tested on Flutter 3.50.3 (Dart 3.14.3), the latest stable release as of December
 
 ## Running the example
 
+The example needs Flutter 3.47 or later (it uses the `material_ui` package); the package itself doesn't.
+
 ```bash
 cd example
 flutter create .
