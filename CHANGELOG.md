@@ -1,6 +1,7 @@
 ## Unreleased
 
 * Declare Flutter 3.24 (Dart 3.5) as the minimum version: since 0.7.0 the package passes `hitTestBehavior` to `GridView.builder`, which older Flutter doesn't have, so 0.7.0 to 0.7.7 don't compile there. On Flutter older than 3.24, use 0.6.2 ([#58](https://github.com/hcbpassos/drag_select_grid_view/issues/58)).
+* Fix the `DragSelectGridView` constructor docs, which still described `unselectOnWillPop` (removed in 0.5.0): they now say how a back press clears the selection ([#73](https://github.com/hcbpassos/drag_select_grid_view/issues/73)).
 
 ## [0.7.7] - 27/08/2026
 

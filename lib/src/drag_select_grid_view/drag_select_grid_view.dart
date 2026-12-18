@@ -68,8 +68,9 @@ class DragSelectGridView extends StatefulWidget {
   /// UI to indicate whether there are selected items and how many are selected,
   /// besides allowing to directly update the selected items.
   ///
-  /// By leaving [unselectOnWillPop] false, the items won't get unselected when
-  /// the user tries to pop the route.
+  /// While items are selected, a back press (or [Navigator.maybePop]) clears
+  /// the selection instead of popping the route. Whether the app bar shows a
+  /// back button for this is controlled by [impliesAppBarDismissal].
   ///
   /// The [itemBuilder] must be used to create widgets based on the index and
   /// whether they are selected or not.
