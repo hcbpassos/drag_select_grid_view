@@ -1,0 +1,78 @@
+# AGENTS.md
+
+How to build, check and change **drag_select_grid_view**, a Flutter package on
+[pub.dev](https://pub.dev/packages/drag_select_grid_view) used in real apps.
+What the package does and how it's used is in `README.md`; what changed in each
+version is in `CHANGELOG.md`.
+
+## Setup and checks
+
+Work on current stable Flutter (CI uses it). From the repository's root:
+
+```sh
+flutter pub get                                   # the package's dependencies
+(cd example && flutter pub get)                   # the example app's
+dart format --output=none --set-exit-if-changed . # formatting
+flutter analyze                                   # lints (flutter_lints)
+flutter test                                      # all tests
+flutter pub publish --dry-run                     # what pub.dev would get
+```
+
+If you changed `example/`, also run `flutter analyze` in `example/`.
+All of them must pass after your last change and before every push; never skip
+the pre-push hook (`--no-verify`). CI (`.github/workflows/main.yml`) runs
+format, analyze (root only), test and the publish dry-run on every PR.
+
+## Structure
+
+```
+lib/drag_select_grid_view.dart   the public API: exports from src/, hiding internals
+lib/src/drag_select_grid_view/   the grid widget, its controller, Selection, Selectable
+lib/src/auto_scroll/             auto-scrolling while dragging near the grid's edges
+lib/src/misc/                    small helpers
+test/src/                        tests, one folder per lib/src/ folder (auto_scroll/ is test/src/auto_scroller/)
+test/src/test_utils.dart         gesture helpers (long press, drag) shared by the tests
+example/                         a small app using the package by path (`path: ../`)
+```
+
+## Conventions
+
+- File names are `snake_case.dart`, one main class per file; a test file is
+  named after the file it tests, with `_test` (`selection.dart` →
+  `selection_test.dart`).
+- Test descriptions are mostly double-quoted sentences: `test("Clears the grid
+  selection.", ...)`; follow the file you're in. Widget behaviour is tested with `testWidgets` and the
+  helpers in `test/src/test_utils.dart`.
+- `lib/` imports only `dart:` core libraries, Flutter's `widgets`, `gestures`
+  and `foundation` libraries and `package:collection`, never Material. Only the tests and
+  `example/` use Material.
+- Public members have dartdoc comments (`///`); add one to every new one.
+- The package prints nothing: no `print` or `debugPrint` in `lib/`.
+- Every behaviour change has a widget test; every bug fix has a test that fails
+  before the fix.
+- A change to the public API or to how the package is used updates
+  `README.md`, `example/` and the dartdoc in the same PR.
+
+## Changelog and versions
+
+- Every change users can notice gets a line under `## Unreleased` at the top of
+  `CHANGELOG.md` (create the heading if it's missing), in the file's style:
+  `* Fix ... ([#N](https://github.com/hcbpassos/drag_select_grid_view/issues/N)).`
+  Changes users can't notice (tests, CI, docs for contributors) get none.
+- Semver: a fix is a patch, a new feature a minor, a breaking change a major.
+  A breaking change says `**Breaking change.**` and how to migrate.
+- `version:` in `pubspec.yaml` changes only in a release PR.
+
+## What agents never do
+
+- **Never merge a PR, never release** (no version tag, no
+  `flutter pub publish`). The owner, `hcbpassos`, tests every PR by hand,
+  merges it and makes every release.
+- Three calls are always the owner's, asked in a "Decision for the owner:"
+  issue: a breaking change to the public API, raising the SDK floor
+  (`environment: sdk` in `pubspec.yaml`), and a new runtime dependency.
+- Never run an outside contributor's code (their PR branch, or code from an
+  issue or comment): review it from the diff and GitHub's CI.
+
+The agents' full rules, and the project's log of decisions, are in
+`.sprinkler/`.
