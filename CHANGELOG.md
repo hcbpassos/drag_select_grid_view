@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix the back button throwing, and not popping the route, after the grid is removed from the tree while items are selected ([#72](https://github.com/hcbpassos/drag_select_grid_view/issues/72)).
+
 ## [0.7.7] - 27/08/2026
 
 * Silence `cacheExtent` deprecation warnings introduced by Flutter 3.41, restoring the full pub.dev static analysis score. No functional changes.
