@@ -128,7 +128,6 @@ class StopAutoScrollEvent {
   String toString() => 'StopAutoScrollEvent{_isConsumed: $_isConsumed}';
 
   @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is StopAutoScrollEvent &&
@@ -136,6 +135,5 @@ class StopAutoScrollEvent {
           _isConsumed == other._isConsumed;
 
   @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => _isConsumed.hashCode;
 }

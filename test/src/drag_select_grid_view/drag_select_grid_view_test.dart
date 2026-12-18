@@ -1159,7 +1159,6 @@ void main() {
           await tester.pump();
 
           // when trying to pop the route,
-          // ignore: invalid_use_of_protected_member
           await tester.binding.handlePopRoute();
 
           // then the item gets UNSELECTED.
