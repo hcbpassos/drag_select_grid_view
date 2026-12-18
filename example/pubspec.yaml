@@ -19,5 +19,8 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # The package's lints, from the root's analysis_options.yaml.
+  flutter_lints: ^6.0.0
+
 flutter:
   uses-material-design: true
