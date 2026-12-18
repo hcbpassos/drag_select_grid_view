@@ -7,7 +7,9 @@ version is in `CHANGELOG.md`.
 
 ## Setup and checks
 
-Work on current stable Flutter (CI uses it). From the repository's root:
+Work on current stable Flutter (CI uses it); the package was last checked on
+Flutter 3.50.3 (Dart 3.14.3). When you check it on a newer stable release, update
+that version here and in `README.md`'s "Compatibility". From the repository's root:
 
 ```sh
 flutter pub get                                   # the package's dependencies
