@@ -67,9 +67,11 @@ example/                         a small app using the package by path (`path: .
 
 ## What agents never do
 
-- **Never merge a PR, never release** (no version tag, no
-  `flutter pub publish`). The owner, `hcbpassos`, tests every PR by hand,
-  merges it and makes every release.
+- **Never merge a PR before the owner approves it, never release** (no
+  version tag, no `flutter pub publish`). The owner, `hcbpassos`, tests every
+  PR by hand before approving it and makes every release. An agent merges its
+  own PRs once he has approved them, except release PRs and changes to
+  `.sprinkler/`, which he merges; never an outside contributor's.
 - Three calls are always the owner's, asked in a "Decision for the owner:"
   issue: a breaking change to the public API, raising the SDK floor
   (`environment: sdk` in `pubspec.yaml`), and a new runtime dependency.
