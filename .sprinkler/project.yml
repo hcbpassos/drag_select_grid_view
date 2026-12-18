@@ -12,6 +12,7 @@ work_repo:
   repo: hcbpassos/drag_select_grid_view
   path: drag_select_grid_view         # the agents' work clone (one segment: the control repo is the work repo)
   branch: master                      # the branch the agents work from and open PRs against
+  guide: AGENTS.md                    # how to build and work on the package; the box adds it to every session's system prompt
 checks:                               # run by the box's pre-push hook from the repository's root; {base} is where the push starts
   lint_changed: 'if git diff --quiet {base} HEAD -- "*.dart" pubspec.yaml analysis_options.yaml; then echo "lint: no Dart change since {base}"; else dart format --output=none --set-exit-if-changed . && flutter analyze; fi'
   test_changed: 'if git diff --quiet {base} HEAD -- "*.dart" pubspec.yaml; then echo "test: no Dart change since {base}"; else flutter test; fi'

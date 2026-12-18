@@ -9,7 +9,7 @@ How the part is read: it starts on the line after its `part:` marker and runs to
 <!-- part: project -->
 # Project rules: drag_select_grid_view
 
-This package, **drag_select_grid_view**: a Flutter package on pub.dev, used in real apps by real people. These rules' project part lives in this repository's `.sprinkler/` folder, on `{work_branch}`, which only the owner can change: propose changes as PRs (see "Changing your rules"). `AGENTS.md` (when it exists) says how to build.
+This package, **drag_select_grid_view**: a Flutter package on pub.dev, used in real apps by real people. These rules' project part lives in this repository's `.sprinkler/` folder, on `{work_branch}`, which only the owner can change: propose changes as PRs (see "Changing your rules"). `AGENTS.md` says how to build.
 
 ## Where things are
 
