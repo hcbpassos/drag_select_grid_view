@@ -87,6 +87,10 @@ There are some other minor settings you can do to make `DragSelectGridView` fit 
 
 Hopefully, this is everything you need to know to use this library. 
   
+## Compatibility
+
+Tested on Flutter 3.50.3 (Dart 3.14.3), the latest stable release as of December 2026; CI runs on the latest stable release. Older Flutter versions aren't tested, and Flutter 3.16 is the oldest one the package's dependencies resolve on.
+
 ## Running the example
 
 ```bash

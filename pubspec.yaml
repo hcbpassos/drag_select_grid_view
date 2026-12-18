@@ -16,10 +16,13 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Flutter pins collection: 1.18.0 is the version Flutter 3.16 ships, so this lower bound makes 3.16 the oldest
+  # Flutter the package resolves on. Keep it as low as the code allows; a higher one drops users on older Flutter.
   collection: ^1.18.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # Needs Dart 3.8 or later, but only to work on the package: dev dependencies don't reach its users.
   flutter_lints: ^6.0.0
