@@ -12,6 +12,9 @@ dependencies:
   drag_select_grid_view:
     path: ../
 
+  # Material, out of the framework since Flutter 3.47.
+  material_ui: ^1.14.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,7 +1,7 @@
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:drag_select_grid_view/src/auto_scroll/auto_scroll.dart';
 import 'package:drag_select_grid_view/src/drag_select_grid_view/drag_select_grid_view.dart';
-import 'package:flutter/material.dart' hide SelectionChangedCallback;
+import 'package:material_ui/material_ui.dart' hide SelectionChangedCallback;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_utils.dart';

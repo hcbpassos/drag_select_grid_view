@@ -28,3 +28,7 @@ dev_dependencies:
 
   # Needs Dart 3.8 or later, but only to work on the package: dev dependencies don't reach its users.
   flutter_lints: ^6.0.0
+
+  # Material for the tests (MaterialApp), out of the framework since Flutter 3.47. Needs Flutter 3.47 or later, but
+  # only to work on the package: lib/ doesn't use Material, and dev dependencies don't reach its users.
+  material_ui: ^1.14.0

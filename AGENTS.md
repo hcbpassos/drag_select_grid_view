@@ -7,7 +7,9 @@ version is in `CHANGELOG.md`.
 
 ## Setup and checks
 
-Work on current stable Flutter (CI uses it); the package was last checked on
+Work on current stable Flutter (CI uses it), at least Flutter 3.47: the tests and
+`example/` use the `material_ui` package, which needs it. Users of the package
+don't: `lib/` doesn't use Material. The package was last checked on
 Flutter 3.50.3 (Dart 3.14.3). When you check it on a newer stable release, update
 that version here and in `README.md`'s "Compatibility". From the repository's root:
 
@@ -47,7 +49,8 @@ example/                         a small app using the package by path (`path: .
   helpers in `test/src/test_utils.dart`.
 - `lib/` imports only `dart:` core libraries, Flutter's `widgets`, `gestures`
   and `foundation` libraries and `package:collection`, never Material. Only the tests and
-  `example/` use Material.
+  `example/` use Material, from `package:material_ui/material_ui.dart` (never
+  the deprecated `package:flutter/material.dart`).
 - Public members have dartdoc comments (`///`); add one to every new one.
 - The package prints nothing: no `print` or `debugPrint` in `lib/`.
 - Every behaviour change has a widget test; every bug fix has a test that fails
