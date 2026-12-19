@@ -1146,6 +1146,99 @@ void main() {
       );
     });
 
+    group("Replacing the grid-controller.", () {
+      testWidgets(
+        "Given a grid created with controller A, "
+        "when it's rebuilt with controller B, "
+        "then the grid shows B's selection, "
+        "and follows B's changes but not A's.",
+        (tester) async {
+          // Given a grid created with controller A,
+          final controllerA = DragSelectGridViewController(
+            Selection(const {0}),
+          );
+          final controllerB = DragSelectGridViewController(
+            Selection(const {1}),
+          );
+          addTearDown(controllerA.dispose);
+          addTearDown(controllerB.dispose);
+          await setUp(tester, gridController: controllerA);
+          expect(dragSelectState.selectedIndexes, {0});
+
+          // when it's rebuilt with controller B,
+          await tester.pumpWidget(createWidget(gridController: controllerB));
+
+          // then the grid shows B's selection,
+          expect(tester.state(gridFinder), same(dragSelectState));
+          expect(dragSelectState.selectedIndexes, {1});
+
+          // and follows B's changes
+          controllerB.value = Selection(const {2, 3});
+          await tester.pump();
+          expect(dragSelectState.selectedIndexes, {2, 3});
+
+          // but not A's.
+          controllerA.value = Selection(const {5});
+          await tester.pump();
+          expect(dragSelectState.selectedIndexes, {2, 3});
+        },
+      );
+
+      testWidgets(
+        "Given a grid created with controller A, "
+        "and rebuilt with controller B, "
+        "when the grid is removed, "
+        "then it no longer listens to either controller.",
+        (tester) async {
+          // Given a grid created with controller A,
+          final controllerA = DragSelectGridViewController();
+          final controllerB = DragSelectGridViewController();
+          addTearDown(controllerA.dispose);
+          addTearDown(controllerB.dispose);
+          await setUp(tester, gridController: controllerA);
+
+          // and rebuilt with controller B,
+          await tester.pumpWidget(createWidget(gridController: controllerB));
+
+          // when the grid is removed,
+          await tester.pumpWidget(const SizedBox());
+
+          // then it no longer listens to either controller.
+          // ignore: invalid_use_of_protected_member
+          expect(controllerA.hasListeners, isFalse);
+          // ignore: invalid_use_of_protected_member
+          expect(controllerB.hasListeners, isFalse);
+        },
+      );
+
+      testWidgets(
+        "Given a grid created without a controller, "
+        "when it's rebuilt with a controller that has a selection, "
+        "then the grid shows that selection, "
+        "and the user's taps reach the controller.",
+        (tester) async {
+          // Given a grid created without a controller,
+          final gridController = DragSelectGridViewController(
+            Selection(const {0}),
+          );
+          addTearDown(gridController.dispose);
+          await setUp(tester);
+          expect(dragSelectState.isSelecting, isFalse);
+
+          // when it's rebuilt with a controller that has a selection,
+          await tester.pumpWidget(createWidget(gridController: gridController));
+
+          // then the grid shows that selection,
+          expect(dragSelectState.selectedIndexes, {0});
+
+          // and the user's taps reach the controller.
+          await tester.tap(find.byKey(const ValueKey('grid-item-1')));
+          await tester.pump();
+          expect(gridController.value.selectedIndexes, {0, 1});
+        },
+      );
+    });
+
     group("Local history.", () {
       testWidgets(
         "Given that the grid has an item selected, "
