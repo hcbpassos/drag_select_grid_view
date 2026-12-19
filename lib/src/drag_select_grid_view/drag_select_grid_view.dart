@@ -134,6 +134,9 @@ class DragSelectGridView extends StatefulWidget {
   ///
   /// Also allows to directly update the selected items.
   ///
+  /// If the grid is rebuilt with a different controller, it takes the new
+  /// controller's selection and stops listening to the old one.
+  ///
   /// This controller may not be used after [DragSelectGridViewState] disposes,
   /// since [DragSelectGridViewController.dispose] will get called and the
   /// listeners are going to be cleaned up.
@@ -292,6 +295,16 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   void initState() {
     super.initState();
     _gridController?.addListener(_onSelectionChanged);
+  }
+
+  @override
+  void didUpdateWidget(DragSelectGridView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gridController != widget.gridController) {
+      oldWidget.gridController?.removeListener(_onSelectionChanged);
+      _gridController?.addListener(_onSelectionChanged);
+      _onSelectionChanged();
+    }
   }
 
   @override
