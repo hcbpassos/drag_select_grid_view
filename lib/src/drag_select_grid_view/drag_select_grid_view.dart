@@ -374,6 +374,9 @@ class DragSelectGridViewState extends State<DragSelectGridView>
       if (!setEquals(controllerSelectedIndexes, selectedIndexes)) {
         setState(() =>
             _selectionManager.selectedIndexes = controllerSelectedIndexes);
+        // Setting the selection ends any drag, so nothing keeps the
+        // auto-scroll going.
+        stopScrolling();
         _updateLocalHistory();
       }
     }
@@ -414,6 +417,9 @@ class DragSelectGridViewState extends State<DragSelectGridView>
     if ((dragIndex != -1) && (dragIndex != _selectionManager.dragEndIndex)) {
       setState(() => _selectionManager.updateDrag(dragIndex));
       _notifySelectionChange();
+      // A listener of the grid-controller may have set the selection, which
+      // ends the drag: don't start auto-scrolling for it.
+      if (!isDragging) return;
     }
 
     if (isInsideStartAutoScrollHotspot(details.localPosition)) {
@@ -451,6 +457,7 @@ class DragSelectGridViewState extends State<DragSelectGridView>
             // going away, so there's no selection left to clear.
             if (_historyEntry == null) return;
             setState(_selectionManager.clear);
+            stopScrolling();
             _notifySelectionChange();
             _historyEntry = null;
             _historyRoute = null;

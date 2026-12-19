@@ -1806,5 +1806,160 @@ void main() {
       },
       skip: false,
     );
+
+    group("Drag ended by something other than the finger.", () {
+      late DragSelectGridViewController controller;
+      late ScrollController scrollController;
+
+      /// Creates [controller] and [scrollController], which [beforePump] may
+      /// set up further, pumps a grid long enough to auto-scroll with them,
+      /// then long-presses its first item and drags into the lower hotspot.
+      ///
+      /// Returns the gesture, still down.
+      Future<TestGesture> pumpGridAndDragIntoLowerHotspot(
+        WidgetTester tester, {
+        void Function()? beforePump,
+      }) async {
+        controller = DragSelectGridViewController();
+        scrollController = ScrollController();
+        addTearDown(controller.dispose);
+        addTearDown(scrollController.dispose);
+        beforePump?.call();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DragSelectGridView(
+              gridController: controller,
+              scrollController: scrollController,
+              itemCount: 200,
+              itemBuilder: (_, index, __) => Container(
+                key: ValueKey('grid-item-$index'),
+              ),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+              ),
+            ),
+          ),
+        );
+        dragSelectState = tester.state(gridFinder);
+
+        final gesture = await longPressDownAndDrag(
+          tester: tester,
+          finder: firstItemFinder,
+          offset: Offset(
+            0,
+            dragSelectState.context.size!.height -
+                tester.getCenter(firstItemFinder).dy -
+                1,
+          ),
+        );
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        return gesture;
+      }
+
+      /// Drags into the lower hotspot, as [pumpGridAndDragIntoLowerHotspot],
+      /// and checks that forward auto-scroll runs.
+      ///
+      /// Returns the gesture, still down.
+      Future<TestGesture> dragIntoLowerHotspot(WidgetTester tester) async {
+        final gesture = await pumpGridAndDragIntoLowerHotspot(tester);
+        expect(
+          dragSelectState.autoScroll.direction,
+          AutoScrollDirection.forward,
+        );
+        expect(dragSelectState.autoScroll.isScrolling, isTrue);
+        expect(scrollController.offset, greaterThan(0));
+        return gesture;
+      }
+
+      /// Expects the grid's scroll offset to settle and stay put while the
+      /// finger is still down in the hotspot.
+      Future<void> expectScrollingStopped(WidgetTester tester) async {
+        expect(dragSelectState.isDragging, isFalse);
+        expect(dragSelectState.autoScroll.isScrolling, isFalse);
+
+        // Let the short overscroll that follows a stop finish.
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final offsetAfterStop = scrollController.offset;
+
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(scrollController.offset, offsetAfterStop);
+      }
+
+      testWidgets(
+        "Given that forward auto-scroll runs while dragging, "
+        "when the selection is set through the grid-controller, "
+        "then the auto-scroll stops while the finger is still down.",
+        (tester) async {
+          // Given that forward auto-scroll runs while dragging,
+          final gesture = await dragIntoLowerHotspot(tester);
+
+          // when the selection is set through the grid-controller,
+          controller.value = Selection(const {0});
+          await tester.pump();
+
+          // then the auto-scroll stops while the finger is still down.
+          await expectScrollingStopped(tester);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
+        "Given that the grid-controller's listener limits the selection "
+        "to one item, "
+        "when dragging from the first item into the lower hotspot, "
+        "then the grid doesn't auto-scroll.",
+        (tester) async {
+          // Given that the grid-controller's listener limits the selection
+          // to one item, when dragging from the first item into the lower
+          // hotspot,
+          final gesture = await pumpGridAndDragIntoLowerHotspot(
+            tester,
+            beforePump: () => controller.addListener(() {
+              if (controller.value.amount > 1) {
+                controller.value = Selection(const {0});
+              }
+            }),
+          );
+
+          // then the grid doesn't auto-scroll.
+          expect(dragSelectState.selectedIndexes, {0});
+          expect(dragSelectState.autoScroll.isScrolling, isFalse);
+          expect(scrollController.offset, 0);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
+        "Given that forward auto-scroll runs while dragging, "
+        "when the route is popped, which clears the selection, "
+        "then the auto-scroll stops while the finger is still down.",
+        (tester) async {
+          // Given that forward auto-scroll runs while dragging,
+          final gesture = await dragIntoLowerHotspot(tester);
+
+          // when the route is popped, which clears the selection,
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(dragSelectState.isSelecting, isFalse);
+
+          // then the auto-scroll stops while the finger is still down.
+          await expectScrollingStopped(tester);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+    });
   });
 }
