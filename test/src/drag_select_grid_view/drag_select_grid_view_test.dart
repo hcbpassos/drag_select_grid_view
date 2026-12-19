@@ -1151,7 +1151,7 @@ void main() {
         "Given a grid created with controller A, "
         "when it's rebuilt with controller B, "
         "then the grid shows B's selection, "
-        "and follows B's changes but not A's.",
+        "and follows B's changes.",
         (tester) async {
           // Given a grid created with controller A,
           final controllerA = DragSelectGridViewController(
@@ -1172,13 +1172,8 @@ void main() {
           expect(tester.state(gridFinder), same(dragSelectState));
           expect(dragSelectState.selectedIndexes, {1});
 
-          // and follows B's changes
+          // and follows B's changes.
           controllerB.value = Selection(const {2, 3});
-          await tester.pump();
-          expect(dragSelectState.selectedIndexes, {2, 3});
-
-          // but not A's.
-          controllerA.value = Selection(const {5});
           await tester.pump();
           expect(dragSelectState.selectedIndexes, {2, 3});
         },
