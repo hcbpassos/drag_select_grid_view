@@ -137,9 +137,11 @@ class DragSelectGridView extends StatefulWidget {
   /// If the grid is rebuilt with a different controller, it takes the new
   /// controller's selection and stops listening to the old one.
   ///
-  /// This controller may not be used after [DragSelectGridViewState] disposes,
-  /// since [DragSelectGridViewController.dispose] will get called and the
-  /// listeners are going to be cleaned up.
+  /// When the grid is removed from the tree, it stops listening to this
+  /// controller but doesn't dispose it: the controller stays usable, for
+  /// example by another grid. Whoever created the controller owns it, and
+  /// should call [DragSelectGridViewController.dispose] once it's no longer
+  /// needed.
   final DragSelectGridViewController? gridController;
 
   /// Whether should start selection by tapping instead of long-pressing.
