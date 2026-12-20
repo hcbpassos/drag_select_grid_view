@@ -1,6 +1,7 @@
 ## Unreleased
 
 * Fix the grid ignoring a new `gridController` passed when it's rebuilt: it kept following the old controller, and stayed subscribed to it after being removed ([#81](https://github.com/hcbpassos/drag_select_grid_view/issues/81)).
+* Fix the grid auto-scrolling on, with nothing being selected, after the drag is ended by setting the selection through the `gridController` (for example, to limit how many items can be selected) or by a back press, while the finger is still in an auto-scroll hotspot ([#82](https://github.com/hcbpassos/drag_select_grid_view/issues/82)).
 
 ## [0.7.8] - 18/12/2026
 
