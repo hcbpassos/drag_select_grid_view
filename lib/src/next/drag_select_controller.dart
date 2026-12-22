@@ -18,7 +18,8 @@ class DragSelectController extends ChangeNotifier {
   ///
   /// The set can't be modified, and doesn't change when the selection does: to
   /// change the selection, set a new one. While `canSelect` runs, this is the
-  /// selection built so far.
+  /// selection built so far, and `canSelect` must only read it: changing the
+  /// controller from there fails an assertion.
   ///
   /// Setting a different selection ends the current drag. Setting the same one
   /// does nothing.
@@ -26,6 +27,7 @@ class DragSelectController extends ChangeNotifier {
   Set<int> _selectedIndexes;
 
   set selectedIndexes(Set<int> selectedIndexes) {
+    assert(_debugCanChange());
     if (setEquals(selectedIndexes, _selectedIndexes)) return;
     _activeDrag = null;
     _selectedIndexes = Set.unmodifiable(selectedIndexes);
@@ -39,12 +41,25 @@ class DragSelectController extends ChangeNotifier {
 
   SelectionDrag? _activeDrag;
 
+  /// Whether [_runWithSelection] is running, so `canSelect` may be too.
+  var _isAskingCanSelect = false;
+
+  bool _debugCanChange() {
+    assert(
+      !_isAskingCanSelect,
+      'canSelect changed the DragSelectController. It must only say whether an '
+      'item can be selected: the change would be lost.',
+    );
+    return true;
+  }
+
   /// Makes [isSelecting] true even with nothing selected, for example from a
   /// "Select" button.
   ///
   /// It stays true when the user unselects the last item. [clear] leaves the
   /// mode.
   void enterSelectionMode() {
+    assert(_debugCanChange());
     final wasSelecting = isSelecting;
     _enteredSelectionMode = true;
     if (!wasSelecting) notifyListeners();
@@ -52,6 +67,7 @@ class DragSelectController extends ChangeNotifier {
 
   /// Unselects everything, leaves the selection mode and ends the current drag.
   void clear() {
+    assert(_debugCanChange());
     _activeDrag = null;
     if (!isSelecting) return;
     _enteredSelectionMode = false;
@@ -64,9 +80,11 @@ class DragSelectController extends ChangeNotifier {
   T _runWithSelection<T>(Set<int> selection, T Function() action) {
     final previous = _selectedIndexes;
     _selectedIndexes = UnmodifiableSetView(selection);
+    _isAskingCanSelect = true;
     try {
       return action();
     } finally {
+      _isAskingCanSelect = false;
       _selectedIndexes = previous;
     }
   }
@@ -94,12 +112,11 @@ extension DragSelectControllerGestures on DragSelectController {
     required DragSelectTap behavior,
     required bool Function(int index)? canSelect,
   }) {
+    bool isAllowedWith(Set<int> selection) =>
+        _runWithSelection(selection, () => canSelect?.call(index) ?? true);
+
     if (behavior == const DragSelectTap.replace()) {
-      final isAllowed = _runWithSelection(
-        const {},
-        () => canSelect?.call(index) ?? true,
-      );
-      if (isAllowed) selectedIndexes = {index};
+      if (isAllowedWith(const {})) selectedIndexes = {index};
       return;
     }
 
@@ -109,7 +126,7 @@ extension DragSelectControllerGestures on DragSelectController {
 
     if (selectedIndexes.contains(index)) {
       selectedIndexes = {...selectedIndexes}..remove(index);
-    } else if (canSelect?.call(index) ?? true) {
+    } else if (isAllowedWith(selectedIndexes)) {
       selectedIndexes = {...selectedIndexes, index};
     }
   }

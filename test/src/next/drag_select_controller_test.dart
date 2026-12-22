@@ -18,6 +18,13 @@ void main() {
   bool Function(int) limitOf(int limit) =>
       (_) => controller.selectedIndexes.length < limit;
 
+  void tap(
+    int index,
+    DragSelectTap behavior, {
+    bool Function(int)? canSelect,
+  }) =>
+      controller.tap(index, behavior: behavior, canSelect: canSelect);
+
   SelectionDrag startDrag(
     int index, {
     DragSelectDrag behavior = const DragSelectDrag.select(),
@@ -172,13 +179,6 @@ void main() {
   });
 
   group("Tap.", () {
-    void tap(
-      int index,
-      DragSelectTap behavior, {
-      bool Function(int)? canSelect,
-    }) =>
-        controller.tap(index, behavior: behavior, canSelect: canSelect);
-
     group("Toggle when selecting.", () {
       const behavior = DragSelectTap.toggleWhenSelecting();
 
@@ -287,6 +287,57 @@ void main() {
       drag.moveTo(6, canSelect: null);
       expect(drag.isActive, isFalse);
       expect(controller.selectedIndexes, {1, 5});
+    });
+
+    test("Doesn't end a drag if it changes nothing.", () {
+      final drag = startDrag(5);
+      tap(1, const DragSelectTap.toggle(), canSelect: (_) => false);
+      tap(5, const DragSelectTap.replace());
+      drag.moveTo(6, canSelect: null);
+      expect(controller.selectedIndexes, {5, 6});
+    });
+  });
+
+  group("canSelect can't change the controller.", () {
+    final changes = <String, void Function()>{
+      "Setting a selection": () => controller.selectedIndexes = {9},
+      "Clearing": () => controller.clear(),
+      "Entering the selection mode": () => controller.enterSelectionMode(),
+    };
+
+    for (final MapEntry(key: name, value: change) in changes.entries) {
+      test("$name fails, and nothing changes.", () {
+        bool canSelect(int index) {
+          change();
+          return true;
+        }
+
+        createController({0});
+        final gestures = [
+          () => tap(1, const DragSelectTap.toggle(), canSelect: canSelect),
+          () => tap(1, const DragSelectTap.replace(), canSelect: canSelect),
+          () => startDrag(1, canSelect: canSelect),
+        ];
+        for (final gesture in gestures) {
+          expect(gesture, throwsAssertionError);
+        }
+        expect(controller.selectedIndexes, {0});
+        expect(notifications, 0);
+
+        controller.clear();
+        expect(controller.selectedIndexes, isEmpty);
+      });
+    }
+
+    test("The selection it reads can't be modified.", () {
+      expect(
+        () => startDrag(
+          1,
+          canSelect: (_) => controller.selectedIndexes.add(9),
+        ),
+        throwsUnsupportedError,
+      );
+      expect(controller.selectedIndexes, isEmpty);
     });
   });
 
