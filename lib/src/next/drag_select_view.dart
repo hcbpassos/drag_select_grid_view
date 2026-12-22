@@ -31,6 +31,12 @@ import 'drag_select_trigger.dart';
 /// selectable. A drag past the last item, or before the first one, selects up
 /// to it. Anywhere else without an item, such as on a header between two
 /// sections, the drag stays at the last item it reached.
+///
+/// While [DragSelectController.isSelecting], a back press clears the selection
+/// and leaves the selection mode, and the next one leaves the page. A
+/// [PopScope] on the page whose `canPop` is false comes first: it gets the back
+/// press, and the selection stays. To have the selection cleared first, make
+/// its `canPop` true while selecting.
 class DragSelectView extends StatefulWidget {
   /// Creates a view that changes the selection of [controller].
   const DragSelectView({
@@ -40,6 +46,7 @@ class DragSelectView extends StatefulWidget {
     this.tapBehavior = const DragSelectTap.toggleWhenSelecting(),
     this.dragBehavior = const DragSelectDrag.select(),
     this.dragTriggers = const [DragSelectTrigger.longPress()],
+    this.impliesAppBarDismissal = true,
     required this.child,
   });
 
@@ -72,6 +79,15 @@ class DragSelectView extends StatefulWidget {
   /// A change applies from the next drag on.
   final List<DragSelectTrigger> dragTriggers;
 
+  /// Whether an app bar on the page shows a back button while selecting, even
+  /// if there's no page to go back to.
+  ///
+  /// The back button of the system works the same either way. If several views
+  /// with the same [controller] are on a page, one that sets this is enough.
+  ///
+  /// See [LocalHistoryEntry.impliesAppBarDismissal].
+  final bool impliesAppBarDismissal;
+
   /// The grid, list or scroll view with the items.
   final Widget child;
 
@@ -100,21 +116,36 @@ class _DragSelectViewState extends State<DragSelectView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateBackEntries();
+  }
+
+  @override
   void didUpdateWidget(DragSelectView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.controller != oldWidget.controller) {
       _drag?.end();
       oldWidget.controller.removeListener(_handleControllerChange);
+      oldWidget.controller.backEntries.removeView(this);
       widget.controller.addListener(_handleControllerChange);
     }
+    _updateBackEntries();
   }
 
   @override
   void dispose() {
     _drag?.end();
     widget.controller.removeListener(_handleControllerChange);
+    widget.controller.backEntries.removeView(this);
     super.dispose();
   }
+
+  void _updateBackEntries() => widget.controller.backEntries.setView(
+        this,
+        route: ModalRoute.of(context),
+        impliesAppBarDismissal: widget.impliesAppBarDismissal,
+      );
 
   void _handleControllerChange() => setState(() {});
 

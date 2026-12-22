@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
+import 'drag_select_back_entries.dart';
 import 'drag_select_drag.dart';
 import 'drag_select_tap.dart';
 
@@ -41,6 +42,11 @@ class DragSelectController extends ChangeNotifier {
 
   SelectionDrag? _activeDrag;
 
+  late final _backEntries = DragSelectBackEntries(
+    isSelecting: () => isSelecting,
+    onBack: clear,
+  );
+
   /// Whether [_runWithSelection] is running, so `canSelect` may be too.
   var _isAskingCanSelect = false;
 
@@ -56,8 +62,8 @@ class DragSelectController extends ChangeNotifier {
   /// Makes [isSelecting] true even with nothing selected, for example from a
   /// "Select" button.
   ///
-  /// It stays true when the user unselects the last item. [clear] leaves the
-  /// mode.
+  /// It stays true when the user unselects the last item. [clear] and the back
+  /// button leave the mode.
   void enterSelectionMode() {
     assert(_debugCanChange());
     final wasSelecting = isSelecting;
@@ -73,6 +79,15 @@ class DragSelectController extends ChangeNotifier {
     _enteredSelectionMode = false;
     _selectedIndexes = const {};
     notifyListeners();
+  }
+
+  /// Tells the listeners that the selection changed.
+  @override
+  void notifyListeners() {
+    // First, so that a listener that leaves the page once there's no selection
+    // doesn't find the back entry still there.
+    _backEntries.update();
+    super.notifyListeners();
   }
 
   /// Runs [action], which may call `canSelect`, with [selection] as the
@@ -98,6 +113,14 @@ class DragSelectController extends ChangeNotifier {
     _selectedIndexes = UnmodifiableSetView(selection);
     notifyListeners();
   }
+}
+
+/// How a view tells the controller which page it's on.
+///
+/// Internal to the package: it must not be exported.
+extension DragSelectControllerBack on DragSelectController {
+  /// What makes the back button leave the selection.
+  DragSelectBackEntries get backEntries => _backEntries;
 }
 
 /// How a view turns gestures into a selection.
