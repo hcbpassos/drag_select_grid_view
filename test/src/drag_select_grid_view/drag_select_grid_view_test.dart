@@ -1630,6 +1630,26 @@ void main() {
     );
 
     testWidgets(
+      "Given a horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging below the last item, in the last column, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, scrollDirection: Axis.horizontal);
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center + Offset(0, lastItem.height),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
       "Given a right-to-left horizontal grid, "
       "and the first item was long-pressed, "
       ""
