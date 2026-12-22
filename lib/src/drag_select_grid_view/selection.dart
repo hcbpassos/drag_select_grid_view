@@ -37,6 +37,12 @@ class SelectionManager {
 
   var _selectedIndexes = <int>{};
 
+  /// The indexes that were selected when the current drag started.
+  ///
+  /// Dragging back over an index restores it to how it was before the drag,
+  /// so the drag never unselects an index it didn't select.
+  var _selectedIndexesBeforeDrag = <int>{};
+
   /// Removes all indexes from [_selectedIndexes].
   ///
   /// Any drag that is currently active will be interrupted.
@@ -58,6 +64,7 @@ class SelectionManager {
   /// Adds the [index] to [_selectedIndexes] and allows [updateDrag] calls.
   void startDrag(int index) {
     _dragStartIndex = _dragEndIndex = index;
+    _selectedIndexesBeforeDrag = Set.of(_selectedIndexes);
     _selectedIndexes.add(index);
   }
 
@@ -88,6 +95,7 @@ class SelectionManager {
   void endDrag() {
     _dragStartIndex = -1;
     _dragEndIndex = -1;
+    _selectedIndexesBeforeDrag = <int>{};
   }
 
   /// Updates the [_selectedIndexes], adding/removing one or more indexes, based
@@ -99,8 +107,11 @@ class SelectionManager {
   void _updateDragForwardOrBackward(int index) {
     final indexesDraggedBy = intSetFromRange(index, _dragEndIndex);
 
+    // Restores the indexes dragged back over to how they were before the drag.
     void removeIndexesDraggedByExceptTheCurrent() {
-      indexesDraggedBy.remove(index);
+      indexesDraggedBy
+        ..remove(index)
+        ..removeAll(_selectedIndexesBeforeDrag);
       _selectedIndexes.removeAll(indexesDraggedBy);
     }
 

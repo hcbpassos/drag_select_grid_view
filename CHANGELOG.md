@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fix dragging back unselecting items that were already selected before the drag started: with items 0, 2 and 4 selected, dragging from item 1 to item 3 and back to item 1 unselected item 2. Dragging back now only undoes what the drag itself selected ([#94](https://github.com/hcbpassos/drag_select_grid_view/issues/94)).
 * Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).
 * Fix the `gridController` docs, which said the grid disposes the controller when it's removed: it only stops listening to it, and the app that created the controller disposes it ([#89](https://github.com/hcbpassos/drag_select_grid_view/issues/89)).
 

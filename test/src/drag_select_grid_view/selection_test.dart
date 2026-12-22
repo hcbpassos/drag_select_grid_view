@@ -397,6 +397,94 @@ void main() {
       );
     });
 
+    group("Drag back over indexes selected before the drag.", () {
+      test(
+        "Given that the indexes 0, 2 and 4 are selected, "
+        "and that the indexes from 1 to 3 were selected by dragging, "
+        "when dragging back to the index 1, "
+        "then the index 3 gets UNSELECTED, "
+        "and the index 2 stills selected, as before the drag.",
+        () {
+          final manager = SelectionManager()..selectedIndexes = {0, 2, 4};
+
+          manager.startDrag(1);
+          manager.updateDrag(2);
+          manager.updateDrag(3);
+          expect(manager.selectedIndexes, {0, 1, 2, 3, 4});
+
+          manager.updateDrag(2);
+          manager.updateDrag(1);
+          manager.endDrag();
+
+          expect(manager.selectedIndexes, {0, 1, 2, 4});
+        },
+      );
+
+      test(
+        "Given that the indexes 0, 2 and 4 are selected, "
+        "and that the indexes from 3 to 1 were selected by dragging backward, "
+        "when directly dragging back to the index 3, "
+        "then the index 1 gets UNSELECTED, "
+        "and the index 2 stills selected, as before the drag.",
+        () {
+          final manager = SelectionManager()..selectedIndexes = {0, 2, 4};
+
+          manager.startDrag(3);
+          manager.updateDrag(1);
+          expect(manager.selectedIndexes, {0, 1, 2, 3, 4});
+
+          manager.updateDrag(3);
+          manager.endDrag();
+
+          expect(manager.selectedIndexes, {0, 2, 3, 4});
+        },
+      );
+
+      test(
+        "Given that the indexes 1 and 5 are selected, "
+        "and that the indexes from 3 to 6 were selected by dragging, "
+        "when directly dragging to the index 0, across the start, "
+        "then the indexes 4 and 6 get UNSELECTED, "
+        "and the index 5 stills selected, as before the drag, "
+        "and the indexes from 0 to 3 get selected.",
+        () {
+          final manager = SelectionManager()..selectedIndexes = {1, 5};
+
+          manager.startDrag(3);
+          manager.updateDrag(6);
+          expect(manager.selectedIndexes, {1, 3, 4, 5, 6});
+
+          manager.updateDrag(0);
+          manager.endDrag();
+
+          expect(manager.selectedIndexes, {0, 1, 2, 3, 5});
+        },
+      );
+
+      test(
+        "Given that the index 3 is selected, "
+        "and that a drag from index 2 to index 1 ended, "
+        "when a new drag from index 0 to index 3 is dragged back to index 0, "
+        "then the indexes from 1 to 3, selected before the new drag, "
+        "still selected.",
+        () {
+          final manager = SelectionManager()..selectedIndexes = {3};
+
+          manager.startDrag(2);
+          manager.updateDrag(1);
+          manager.endDrag();
+          expect(manager.selectedIndexes, {1, 2, 3});
+
+          manager.startDrag(0);
+          manager.updateDrag(3);
+          manager.updateDrag(0);
+          manager.endDrag();
+
+          expect(manager.selectedIndexes, {0, 1, 2, 3});
+        },
+      );
+    });
+
     test(
       "When trying to drag by the index 0 without starting drag, "
       "then index 0 stills unselected.",

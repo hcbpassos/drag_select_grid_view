@@ -745,6 +745,56 @@ void main() {
         },
         skip: false,
       );
+
+      testWidgets(
+        "Given that the first, third and fifth items are selected, "
+        "and that the second item was long-pressed, "
+        "and that the third and fourth items were dragged by, "
+        ""
+        "when dragging back to the second item, "
+        ""
+        "then the fourth item gets UNSELECTED, "
+        "and the third item stills selected, as before the drag.",
+        (tester) async {
+          // Given that the first, third and fifth items are selected,
+          final controller = DragSelectGridViewController(
+            Selection(const {0, 2, 4}),
+          );
+          addTearDown(controller.dispose);
+          await setUp(tester, gridController: controller);
+
+          // and that the second item was long-pressed,
+          var gesture = await longPressDown(
+            tester: tester,
+            finder: find.byKey(const ValueKey('grid-item-1')),
+          );
+          await tester.pump();
+
+          // and that the third and fourth items were dragged by,
+          gesture = await dragDown(
+            tester: tester,
+            previousGesture: gesture,
+            offset: mainAxisItemsDistance * 2,
+          );
+          await tester.pump();
+          expect(dragSelectState.selectedIndexes, {0, 1, 2, 3, 4});
+
+          // when dragging back to the second item,
+          gesture = await dragDown(
+            tester: tester,
+            previousGesture: gesture,
+            offset: -mainAxisItemsDistance * 2,
+          );
+          await gesture.up();
+          await tester.pump();
+
+          // then the fourth item gets UNSELECTED,
+          // and the third item stills selected, as before the drag.
+          expect(dragSelectState.selectedIndexes, {0, 1, 2, 4});
+          expect(controller.value, Selection(const {0, 1, 2, 4}));
+        },
+        skip: false,
+      );
     });
 
     group("Select by dragging backward.", () {
