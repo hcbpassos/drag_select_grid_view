@@ -52,7 +52,9 @@ example/                         a small app using the package by path (`path: .
   `example/` use Material, from `package:material_ui/material_ui.dart` (never
   the deprecated `package:flutter/material.dart`).
 - Public members have dartdoc comments (`///`); add one to every new one.
-- The package prints nothing: no `print` or `debugPrint` in `lib/`.
+- The package prints nothing: no `print` or `debugPrint` in `lib/`. The one
+  exception is `DragSelectView`'s warning, in debug mode only, when it's
+  long-pressed and has no `DragSelectItem`.
 - Every behaviour change has a widget test; every bug fix has a test that fails
   before the fix.
 - A change to the public API or to how the package is used updates
