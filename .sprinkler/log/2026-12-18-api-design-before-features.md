@@ -1,7 +1,7 @@
 # Feature requests wait for an API design pass
 
 - **Type:** decision
-- **Status:** decided (the approach); the design itself is open
+- **Status:** decided (the approach); the design is in [2026-12-22-api-design-1-0.md](2026-12-22-api-design-1-0.md)
 - **Who:** the owner (Hugo); written up by his assistant
 - **Revisit if:** the design pass finds no abstraction worth its cost, or a request turns out to be a plain bug
 
