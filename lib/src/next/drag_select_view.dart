@@ -1,0 +1,217 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+import 'drag_select_controller.dart';
+import 'drag_select_drag.dart';
+import 'drag_select_items.dart';
+import 'drag_select_scope.dart';
+import 'drag_select_tap.dart';
+import 'drag_select_trigger.dart';
+
+/// Lets the user select items by tapping and dragging, in any grid, list or
+/// scroll view.
+///
+/// Wrap each selectable item in a `DragSelectItem`:
+///
+/// ```dart
+/// DragSelectView(
+///   controller: controller,
+///   child: GridView.builder(
+///     gridDelegate: gridDelegate,
+///     itemCount: photos.length,
+///     itemBuilder: (context, index) => DragSelectItem(
+///       index: index,
+///       builder: (context, isSelected) => PhotoTile(photos[index], isSelected),
+///     ),
+///   ),
+/// )
+/// ```
+///
+/// Anything else inside [child], such as the header of a section, isn't
+/// selectable. A drag past the last item, or before the first one, selects up
+/// to it. Anywhere else without an item, such as on a header between two
+/// sections, the drag stays at the last item it reached.
+class DragSelectView extends StatefulWidget {
+  /// Creates a view that changes the selection of [controller].
+  const DragSelectView({
+    super.key,
+    required this.controller,
+    this.canSelect,
+    this.tapBehavior = const DragSelectTap.toggleWhenSelecting(),
+    this.dragBehavior = const DragSelectDrag.select(),
+    this.dragTriggers = const [DragSelectTrigger.longPress()],
+    required this.child,
+  });
+
+  /// Holds the selection.
+  ///
+  /// Several views can share one. A drag that starts in one of them ends the
+  /// drag of any other.
+  final DragSelectController controller;
+
+  /// Whether a tap or a drag may select the item at `index`.
+  ///
+  /// It's never asked before unselecting an item. While it runs,
+  /// `controller.selectedIndexes` is the selection built so far, so it can also
+  /// set a limit. It must not change the controller.
+  ///
+  /// If null, all items can be selected.
+  final bool Function(int index)? canSelect;
+
+  /// What a tap on an item does.
+  final DragSelectTap tapBehavior;
+
+  /// What a drag does to the items it goes over.
+  ///
+  /// A change applies from the next drag on.
+  final DragSelectDrag dragBehavior;
+
+  /// The gestures that start a drag.
+  ///
+  /// If empty, dragging selects nothing, and long presses are left to the app.
+  /// A change applies from the next drag on.
+  final List<DragSelectTrigger> dragTriggers;
+
+  /// The grid, list or scroll view with the items.
+  final Widget child;
+
+  @override
+  State<DragSelectView> createState() => _DragSelectViewState();
+}
+
+class _DragSelectViewState extends State<DragSelectView> {
+  final _childKey = GlobalKey();
+  late final _items = DragSelectItems(context);
+  var _debugHasWarnedAboutNoItems = false;
+
+  /// The drag of the finger that's down, which may not be active anymore.
+  SelectionDrag? _drag;
+
+  bool get _isDragging => _drag?.isActive ?? false;
+
+  bool get _tapsSelect =>
+      widget.controller.isSelecting ||
+      widget.tapBehavior != const DragSelectTap.toggleWhenSelecting();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_handleControllerChange);
+  }
+
+  @override
+  void didUpdateWidget(DragSelectView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      _drag?.end();
+      oldWidget.controller.removeListener(_handleControllerChange);
+      widget.controller.addListener(_handleControllerChange);
+    }
+  }
+
+  @override
+  void dispose() {
+    _drag?.end();
+    widget.controller.removeListener(_handleControllerChange);
+    super.dispose();
+  }
+
+  void _handleControllerChange() => setState(() {});
+
+  void _handleTapItem(int index) => widget.controller.tap(
+        index,
+        behavior: widget.tapBehavior,
+        canSelect: widget.canSelect,
+      );
+
+  void _startDrag(Offset globalPosition) {
+    final index = _findItemAt(globalPosition);
+    if (index == null) {
+      assert(_debugWarnIfNoItems());
+      return;
+    }
+    final drag = widget.controller.startDrag(
+      index,
+      behavior: widget.dragBehavior,
+      canSelect: widget.canSelect,
+    );
+    setState(() => _drag = drag);
+  }
+
+  void _moveDrag(Offset globalPosition) {
+    if (!_isDragging) return;
+    final index =
+        _findItemAt(globalPosition) ?? _items.findEndAt(globalPosition);
+    if (index != null) _drag?.moveTo(index, canSelect: widget.canSelect);
+  }
+
+  void _endDrag() {
+    if (_drag == null) return;
+    setState(() {
+      _drag?.end();
+      _drag = null;
+    });
+  }
+
+  /// The index of this view's item at [globalPosition], or null if there's
+  /// none, or something else covers it.
+  int? _findItemAt(Offset globalPosition) {
+    // From the child, because this view itself ignores touches while dragging.
+    final child = _childKey.currentContext!.findRenderObject()! as RenderBox;
+    final result = BoxHitTestResult();
+    child.hitTest(result, position: child.globalToLocal(globalPosition));
+
+    for (final entry in result.path) {
+      final target = entry.target;
+      if (target is! RenderMetaData) continue;
+      final tag = target.metaData;
+      if (tag is DragSelectItemTag && tag.items == _items) return tag.index;
+    }
+    return null;
+  }
+
+  bool _debugWarnIfNoItems() {
+    if (_items.isEmpty && !_debugHasWarnedAboutNoItems) {
+      _debugHasWarnedAboutNoItems = true;
+      debugPrint(
+        'A DragSelectView was long-pressed, but it has no DragSelectItem, so '
+        'nothing can be selected. Wrap each item of its grid, list or scroll '
+        'view in a DragSelectItem. If there are no items to show right now, '
+        'ignore this message.',
+      );
+    }
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Removing the recognizer would leave the current drag without an end, so
+    // it stays until the finger is lifted.
+    final handlesLongPress = _isDragging ||
+        widget.dragTriggers.contains(const DragSelectTrigger.longPress());
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: handlesLongPress
+          ? (details) => _startDrag(details.globalPosition)
+          : null,
+      onLongPressMoveUpdate: handlesLongPress
+          ? (details) => _moveDrag(details.globalPosition)
+          : null,
+      onLongPressEnd: handlesLongPress ? (_) => _endDrag() : null,
+      onLongPressCancel: handlesLongPress ? _endDrag : null,
+      // While dragging, a second finger can't scroll or tap.
+      child: IgnorePointer(
+        ignoring: _isDragging,
+        child: DragSelectScope(
+          key: _childKey,
+          items: _items,
+          selectedIndexes: widget.controller.selectedIndexes,
+          tapsSelect: _tapsSelect,
+          onTapItem: _handleTapItem,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
