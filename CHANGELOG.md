@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).
 * Fix the `gridController` docs, which said the grid disposes the controller when it's removed: it only stops listening to it, and the app that created the controller disposes it ([#89](https://github.com/hcbpassos/drag_select_grid_view/issues/89)).
 
 ## [0.7.8] - 20/12/2026
