@@ -69,7 +69,10 @@ class DragSelectItems {
     final lastRect = _rectOf(last.key);
     final lastMain = _spanAlong(mainAxis, lastRect);
     final lastCross = _spanAlong(crossAxis, lastRect);
-    final isInLastLine = main >= lastMain.start;
+    // A finger kept at the edge isn't in a line that only starts there.
+    final visibleEnd = _spanAlong(mainAxis, visibleArea).end;
+    final isInLastLine =
+        main >= lastMain.start && !_isAtOrPast(lastMain.start, visibleEnd);
     if (_isAtOrPast(main, lastMain.end) ||
         (isInLastLine && _isAtOrPast(cross, lastCross.end))) {
       return last.value;
@@ -101,8 +104,9 @@ class DragSelectItems {
     );
   }
 
-  /// Whether [item] is shown, instead of hidden by a widget such as [Offstage]
-  /// or [IndexedStack], or kept alive after being scrolled away.
+  /// Whether [item] is shown, instead of hidden by a widget such as
+  /// [Offstage], [SliverOffstage] or [IndexedStack], or kept alive after being
+  /// scrolled away.
   ///
   /// Only looks inside the view: a whole page can start hidden, just until its
   /// transition begins.
@@ -117,6 +121,7 @@ class DragSelectItems {
         return false;
       }
       if (object is RenderOffstage && object.offstage) return false;
+      if (object is RenderSliverOffstage && object.offstage) return false;
       object = object.parent;
     }
     return true;

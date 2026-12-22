@@ -323,6 +323,52 @@ void main() {
       );
     });
 
+    testWidgets("Aren't reached when their line starts at the edge.",
+        (tester) async {
+      await tester.pumpWidget(
+        createView(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(height: 200, child: createGrid()),
+          ),
+        ),
+      );
+
+      // Items 8 and 9 are laid out right below the edge.
+      expect(
+        await dragFrom(tester, 1, [const Offset(500, 400)]),
+        [
+          {1},
+        ],
+      );
+    });
+
+    testWidgets("Don't count as an end in a hidden section.", (tester) async {
+      Widget createSection(int firstIndex) => SliverFixedExtentList.builder(
+            itemExtent: 50,
+            itemCount: 3,
+            itemBuilder: (_, i) => createItem(firstIndex + i),
+          );
+
+      // The hidden section repeats an index, which only visible items can't do.
+      await tester.pumpWidget(
+        createView(
+          CustomScrollView(
+            slivers: [
+              createSection(0),
+              SliverOffstage(sliver: createSection(2)),
+            ],
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(const Offset(300, 75));
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.moveTo(const Offset(300, 500));
+      expect(controller.selectedIndexes, {1, 2});
+      await gesture.up();
+      await tester.pump();
+    });
+
     testWidgets("Don't count as an end when they're kept alive.",
         (tester) async {
       final scrollController = ScrollController();
