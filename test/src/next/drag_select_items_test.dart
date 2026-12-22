@@ -1,6 +1,8 @@
 import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
+// Newer versions of Flutter also export it from widgets, but 3.47 doesn't.
+// ignore: unnecessary_import
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
