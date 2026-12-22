@@ -2,8 +2,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'drag_select_controller.dart';
-import 'drag_select_debug_items.dart';
 import 'drag_select_drag.dart';
+import 'drag_select_items.dart';
 import 'drag_select_scope.dart';
 import 'drag_select_tap.dart';
 import 'drag_select_trigger.dart';
@@ -28,8 +28,9 @@ import 'drag_select_trigger.dart';
 /// ```
 ///
 /// Anything else inside [child], such as the header of a section, isn't
-/// selectable. While the finger is where there's no item, a drag stays at the
-/// last item it reached.
+/// selectable. A drag past the last item, or before the first one, selects up
+/// to it. Anywhere else without an item, such as on a header between two
+/// sections, the drag stays at the last item it reached.
 class DragSelectView extends StatefulWidget {
   /// Creates a view that changes the selection of [controller].
   const DragSelectView({
@@ -80,7 +81,7 @@ class DragSelectView extends StatefulWidget {
 
 class _DragSelectViewState extends State<DragSelectView> {
   final _childKey = GlobalKey();
-  late final _debugItems = DragSelectDebugItems(context);
+  late final _items = DragSelectItems(context);
   var _debugHasWarnedAboutNoItems = false;
 
   /// The drag of the finger that's down, which may not be active anymore.
@@ -139,7 +140,8 @@ class _DragSelectViewState extends State<DragSelectView> {
 
   void _moveDrag(Offset globalPosition) {
     if (!_isDragging) return;
-    final index = _findItemAt(globalPosition);
+    final index =
+        _findItemAt(globalPosition) ?? _items.findEndAt(globalPosition);
     if (index != null) _drag?.moveTo(index, canSelect: widget.canSelect);
   }
 
@@ -163,13 +165,13 @@ class _DragSelectViewState extends State<DragSelectView> {
       final target = entry.target;
       if (target is! RenderMetaData) continue;
       final tag = target.metaData;
-      if (tag is DragSelectItemTag && tag.view == this) return tag.index;
+      if (tag is DragSelectItemTag && tag.items == _items) return tag.index;
     }
     return null;
   }
 
   bool _debugWarnIfNoItems() {
-    if (_debugItems.isEmpty && !_debugHasWarnedAboutNoItems) {
+    if (_items.isEmpty && !_debugHasWarnedAboutNoItems) {
       _debugHasWarnedAboutNoItems = true;
       debugPrint(
         'A DragSelectView was long-pressed, but it has no DragSelectItem, so '
@@ -203,11 +205,10 @@ class _DragSelectViewState extends State<DragSelectView> {
         ignoring: _isDragging,
         child: DragSelectScope(
           key: _childKey,
-          view: this,
+          items: _items,
           selectedIndexes: widget.controller.selectedIndexes,
           tapsSelect: _tapsSelect,
           onTapItem: _handleTapItem,
-          debugItems: _debugItems,
           child: widget.child,
         ),
       ),

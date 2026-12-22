@@ -72,6 +72,37 @@ void main() {
       expect(builds, isEmpty);
     });
 
+    testWidgets("An item doesn't rebuild for an index it had before.",
+        (tester) async {
+      Widget create(int firstIndex) => createView(
+            child: Column(
+              children: [
+                for (var i = 0; i < 2; i++)
+                  DragSelectItem(
+                    index: firstIndex + i,
+                    builder: (_, isSelected) {
+                      builds.add(firstIndex + i);
+                      return Text("${firstIndex + i}: $isSelected");
+                    },
+                  ),
+              ],
+            ),
+          );
+      for (final firstIndex in [0, 10, 20]) {
+        await tester.pumpWidget(create(firstIndex));
+      }
+
+      builds.clear();
+      controller.selectedIndexes = {0, 1, 10, 11};
+      await tester.pump();
+      expect(builds, isEmpty);
+
+      controller.selectedIndexes = {21};
+      await tester.pump();
+      expect(builds, [21]);
+      expect(find.text("21: true"), findsOneWidget);
+    });
+
     testWidgets("A drag builds only the items it reaches.", (tester) async {
       await tester.pumpWidget(createCountingView());
       builds.clear();
@@ -106,6 +137,100 @@ void main() {
     controller.selectedIndexes = {0};
     await tester.pump();
     expect(find.text("Hello"), findsOneWidget);
+  });
+
+  testWidgets("An item can be reordered, also while selecting.",
+      (tester) async {
+    controller.selectedIndexes = {1};
+    final names = ["a", "b", "c", "d"];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DragSelectView(
+          controller: controller,
+          dragTriggers: const [],
+          child: StatefulBuilder(
+            builder: (_, setState) => ReorderableListView(
+              buildDefaultDragHandles: false,
+              onReorderItem: (from, to) =>
+                  setState(() => names.insert(to, names.removeAt(from))),
+              children: [
+                for (final (i, name) in names.indexed)
+                  ReorderableDelayedDragStartListener(
+                    key: ValueKey(name),
+                    index: i,
+                    child: DragSelectItem(
+                      index: i,
+                      builder: (_, isSelected) => SizedBox(
+                        height: 100,
+                        child: Text("$name: $isSelected"),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // The lifted item looks as in the list, whether or not it's selected.
+    final gesture =
+        await tester.startGesture(tester.getCenter(find.text("b: true")));
+    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 4; i++) {
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text("b: true"), findsOneWidget);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(names, ["a", "c", "b", "d"]);
+    expect(controller.selectedIndexes, {1});
+
+    // The items can still be tapped, by their new indexes.
+    await tester.tap(find.text("b: false"), warnIfMissed: false);
+    await tester.pump();
+    expect(controller.selectedIndexes, {1, 2});
+  });
+
+  testWidgets(
+      "The copy Flutter shows of a lifted item isn't one of the view's.",
+      (tester) async {
+    controller.selectedIndexes = {0};
+    final itemKey = GlobalKey();
+    Widget create({CapturedThemes? themes}) => createView(
+          child: Column(
+            children: [
+              SizedBox(key: itemKey, child: createItem(0)),
+              if (themes != null) themes.wrap(createItem(9)),
+              if (themes != null) themes.wrap(createItem(0)),
+            ],
+          ),
+        );
+    await tester.pumpWidget(create());
+    final themes =
+        InheritedTheme.capture(from: itemKey.currentContext!, to: null);
+    await tester.pumpWidget(create(themes: themes));
+
+    // It looks the same, and isn't a second item with the same index.
+    expect(tester.takeException(), isNull);
+    expect(find.text("0: true"), findsNWidgets(2));
+
+    // It can't be tapped or dragged, and isn't the end of the items.
+    await tester.tap(find.text("9: false"));
+    await tester.longPress(find.text("9: false"));
+    expect(controller.selectedIndexes, {0});
+    final gesture =
+        await tester.startGesture(tester.getCenter(find.text("0: true").first));
+    await tester.pump(const Duration(seconds: 1));
+    await gesture.moveTo(tester.getCenter(find.text("9: false")));
+    await gesture.up();
+    await tester.pump();
+    expect(controller.selectedIndexes, {0});
   });
 
   group("Mistakes.", () {

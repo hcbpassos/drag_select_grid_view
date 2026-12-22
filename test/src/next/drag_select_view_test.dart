@@ -237,6 +237,29 @@ void main() {
         expect(controller.selectedIndexes, {1});
       });
 
+      testWidgets("Around an item, gets the tap only when it wouldn't select.",
+          (tester) async {
+        await tester.pumpWidget(
+          createView(
+            child: ListView(
+              itemExtent: 100,
+              children: [
+                GestureDetector(onTap: () => taps++, child: _createItem(0)),
+              ],
+            ),
+          ),
+        );
+        await tapItem(tester, 0);
+        expect(taps, 1);
+        expect(controller.selectedIndexes, isEmpty);
+
+        controller.enterSelectionMode();
+        await tester.pump();
+        await tapItem(tester, 0);
+        expect(taps, 1);
+        expect(controller.selectedIndexes, {0});
+      });
+
       testWidgets("Works outside the items while selecting.", (tester) async {
         createController({1});
         await tester.pumpWidget(
@@ -360,15 +383,11 @@ void main() {
   });
 
   group("Where there's no item.", () {
-    testWidgets("The drag stays at the last item after the end.",
+    testWidgets("The drag goes up to the last item after the end.",
         (tester) async {
       await tester.pumpWidget(createView(child: createGrid(itemCount: 10)));
       final gesture = await longPressItem(tester, 5);
-      await moveToItem(tester, gesture, 9);
-      // To the right of the last item, in its line,
-      await moveTo(tester, gesture, const Offset(700, 250));
-      expect(controller.selectedIndexes, {5, 6, 7, 8, 9});
-      // below it,
+      // Below the items,
       await moveTo(tester, gesture, const Offset(100, 500));
       expect(controller.selectedIndexes, {5, 6, 7, 8, 9});
       // outside the view,
@@ -539,12 +558,13 @@ void main() {
         ),
       );
 
-      // From an inner item, only the inner view selects.
+      // From an inner item, only the inner view selects: up to its end, when
+      // the finger leaves it past its last item.
       var gesture = await longPressItem(tester, 10);
       await moveToItem(tester, gesture, 11);
       await moveTo(tester, gesture, tester.getCenter(find.text("Album 1")));
       await release(tester, gesture);
-      expect(inner.selectedIndexes, {10, 11});
+      expect(inner.selectedIndexes, {10, 11, 12});
       expect(controller.selectedIndexes, isEmpty);
 
       // From an outer one, only the outer view does, even over an inner item.
@@ -555,7 +575,7 @@ void main() {
       await moveToItem(tester, gesture, 12);
       await release(tester, gesture);
       expect(controller.selectedIndexes, {0, 1});
-      expect(inner.selectedIndexes, {10, 11});
+      expect(inner.selectedIndexes, {10, 11, 12});
     });
 
     testWidgets("A drag finds the outer item under an inner one.",
@@ -604,12 +624,20 @@ void main() {
       expect(controller.selectedIndexes, {1, 6});
     });
 
-    testWidgets("A drag stays in the view where it started.", (tester) async {
+    testWidgets("A drag that leaves its view stops at its end.",
+        (tester) async {
       await tester.pumpWidget(createTwoViews());
-      final gesture = await longPressItem(tester, 1);
+      var gesture = await longPressItem(tester, 1);
       await moveToItem(tester, gesture, 6);
       await release(tester, gesture);
-      expect(controller.selectedIndexes, {1});
+      expect(controller.selectedIndexes, {1, 2, 3});
+
+      controller.clear();
+      await tester.pump();
+      gesture = await longPressItem(tester, 6);
+      await moveToItem(tester, gesture, 1);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {4, 5, 6});
     });
 
     testWidgets("A drag that starts in one ends the other's.", (tester) async {
@@ -743,7 +771,9 @@ void main() {
     testWidgets("Removing the view ends the drag.", (tester) async {
       await tester.pumpWidget(createView());
       final gesture = await longPressItem(tester, 1);
+      expect(controller.hasActiveDrag, isTrue);
       await tester.pumpWidget(createApp(const SizedBox()));
+      expect(controller.hasActiveDrag, isFalse);
       await gesture.moveTo(const Offset(700, 50));
       await gesture.up();
       expect(controller.selectedIndexes, {1});

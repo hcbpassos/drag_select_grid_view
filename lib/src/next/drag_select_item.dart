@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import 'drag_select_debug_items.dart';
+import 'drag_select_items.dart';
 import 'drag_select_scope.dart';
 
 /// Builds an item of a `DragSelectView`, given whether it's selected.
@@ -16,7 +16,8 @@ typedef DragSelectItemBuilder = Widget Function(
 ///
 /// A handler that wraps this widget isn't affected: that's where to put, for
 /// example, a long press that works while selecting too, with an empty
-/// `DragSelectView.dragTriggers`.
+/// `DragSelectView.dragTriggers`. A `Hero` goes inside [builder], because
+/// Flutter shows it outside the view while it flies.
 class DragSelectItem extends StatelessWidget {
   /// Creates the item at [index].
   const DragSelectItem({
@@ -30,7 +31,11 @@ class DragSelectItem extends StatelessWidget {
   /// 0.
   ///
   /// It keeps counting across sections: if the first one has 10 items, the
-  /// second one starts at 10. Two visible items can't have the same index.
+  /// second one starts at 10.
+  ///
+  /// Two visible items can't have the same index. So while an item is being
+  /// removed, for example with `AnimatedList.removeItem`, build it without
+  /// [DragSelectItem]: the next one already has its index.
   final int index;
 
   /// Builds the item.
@@ -60,18 +65,18 @@ class _ItemTouchArea extends StatefulWidget {
 }
 
 class _ItemTouchAreaState extends State<_ItemTouchArea> {
-  /// Where this item is recorded. Always null in release mode.
-  DragSelectDebugItems? _debugItems;
+  /// Where this item is recorded.
+  DragSelectItems? _items;
 
-  bool _debugRecordIn(DragSelectDebugItems items) {
-    if (items != _debugItems) _debugItems?.remove(context);
-    _debugItems = items..add(context, widget.index);
-    return true;
+  void _recordIn(DragSelectItems? items) {
+    if (items != _items) _items?.remove(context);
+    _items = items;
+    items?.add(context, widget.index);
   }
 
   @override
   void dispose() {
-    _debugItems?.remove(context);
+    _items?.remove(context);
     super.dispose();
   }
 
@@ -81,20 +86,24 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
     assert(
       scope != null,
       'A DragSelectItem must be inside a DragSelectView. Wrap the grid, list '
-      'or scroll view that has the item in a DragSelectView.',
+      'or scroll view that has the item in a DragSelectView. If the item is in '
+      'a Hero, put the Hero inside its builder instead: Flutter shows what a '
+      'Hero has outside the DragSelectView while it flies.',
     );
-    assert(_debugRecordIn(scope!.debugItems));
+    // Without a view, a release build still shows the item.
+    final items = scope?.items;
+    final tapsSelect = scope?.tapsSelect ?? false;
+    _recordIn(items);
 
     return MetaData(
-      metaData: DragSelectItemTag(view: scope!.view, index: widget.index),
+      metaData: items == null
+          ? null
+          : DragSelectItemTag(items: items, index: widget.index),
       behavior: HitTestBehavior.opaque,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: scope.tapsSelect ? () => scope.onTapItem(widget.index) : null,
-        child: IgnorePointer(
-          ignoring: scope.tapsSelect,
-          child: widget.child,
-        ),
+        onTap: tapsSelect ? () => scope?.onTapItem(widget.index) : null,
+        child: IgnorePointer(ignoring: tapsSelect, child: widget.child),
       ),
     );
   }

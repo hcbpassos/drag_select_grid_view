@@ -104,6 +104,10 @@ class DragSelectController extends ChangeNotifier {
 ///
 /// Internal to the package: it must not be exported.
 extension DragSelectControllerGestures on DragSelectController {
+  /// Whether a drag is changing the selection.
+  @visibleForTesting
+  bool get hasActiveDrag => _activeDrag != null;
+
   /// Changes the selection as a tap on the item at [index] does.
   ///
   /// If that changes the selection, the current drag ends.

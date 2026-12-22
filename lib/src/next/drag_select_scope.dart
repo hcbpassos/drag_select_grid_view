@@ -1,28 +1,32 @@
 import 'package:flutter/widgets.dart';
 
-import 'drag_select_debug_items.dart';
+import 'drag_select_items.dart';
 
 /// What a `DragSelectView` tells the items inside it.
 ///
-/// Each item is only told about the changes that affect it, so a selection
+/// Each widget is only told about the change it asked for, so a selection
 /// change rebuilds just the items that it selects or unselects.
 ///
+/// It's an [InheritedTheme] because that's what Flutter takes along when it
+/// shows an item outside the view, as a reorderable list does with the item
+/// that's being moved.
+///
 /// Internal to the package: it must not be exported.
-class DragSelectScope extends InheritedModel<Object> {
-  /// Creates the scope of [view].
+class DragSelectScope extends InheritedTheme {
+  /// Creates a scope.
   const DragSelectScope({
     super.key,
-    required this.view,
+    required this.items,
     required this.selectedIndexes,
     required this.tapsSelect,
     required this.onTapItem,
-    required this.debugItems,
     required super.child,
   });
 
-  /// Identifies the view, so that it can find its own items when views are
-  /// nested.
-  final Object view;
+  /// The items of the view, which also identify it when views are nested.
+  ///
+  /// Null for an item that's shown outside the view.
+  final DragSelectItems? items;
 
   /// The indexes of the selected items.
   final Set<int> selectedIndexes;
@@ -35,42 +39,69 @@ class DragSelectScope extends InheritedModel<Object> {
   /// Called with the index of an item when it's tapped.
   final ValueChanged<int> onTapItem;
 
-  /// The items of the view, filled in debug mode only.
-  final DragSelectDebugItems debugItems;
-
-  static const _tapsSelectAspect = #tapsSelect;
-
   /// The scope of the closest view, or null if there's none.
   ///
   /// [context] rebuilds when [tapsSelect] changes, but not when the selection
-  /// does: see [isSelectedOf].
+  /// does. It must not call [isSelectedOf] too: only the last call counts.
   static DragSelectScope? maybeOf(BuildContext context) =>
-      InheritedModel.inheritFrom(context, aspect: _tapsSelectAspect);
+      context.dependOnInheritedWidgetOfExactType(aspect: _tapsSelectAspect);
+
+  static const _tapsSelectAspect = #tapsSelect;
 
   /// Whether the item at [index] is selected in the closest view.
   ///
-  /// [context] rebuilds when that changes.
-  static bool isSelectedOf(BuildContext context, int index) =>
-      InheritedModel.inheritFrom<DragSelectScope>(context, aspect: index)!
-          .selectedIndexes
-          .contains(index);
+  /// [context] rebuilds when that changes. It must not call [maybeOf] too, and
+  /// only the [index] of the last call counts.
+  static bool isSelectedOf(BuildContext context, int index) {
+    final scope = context.dependOnInheritedWidgetOfExactType<DragSelectScope>(
+        aspect: index);
+    return scope?.selectedIndexes.contains(index) ?? false;
+  }
+
+  /// Wraps an item that's shown outside the view.
+  ///
+  /// It looks as it did in the view, but can't be found or tapped to select it.
+  @override
+  Widget wrap(BuildContext context, Widget child) => DragSelectScope(
+        items: null,
+        selectedIndexes: selectedIndexes,
+        tapsSelect: false,
+        onTapItem: onTapItem,
+        child: child,
+      );
 
   @override
   bool updateShouldNotify(DragSelectScope oldWidget) =>
       tapsSelect != oldWidget.tapsSelect ||
       !identical(selectedIndexes, oldWidget.selectedIndexes);
 
+  bool _hasChanged(DragSelectScope oldWidget, Object? aspect) => aspect is int
+      ? selectedIndexes.contains(aspect) !=
+          oldWidget.selectedIndexes.contains(aspect)
+      : tapsSelect != oldWidget.tapsSelect;
+
   @override
-  bool updateShouldNotifyDependent(
-    DragSelectScope oldWidget,
-    Set<Object> dependencies,
-  ) =>
-      dependencies.any(
-        (aspect) => aspect is int
-            ? selectedIndexes.contains(aspect) !=
-                oldWidget.selectedIndexes.contains(aspect)
-            : tapsSelect != oldWidget.tapsSelect,
-      );
+  InheritedElement createElement() => _DragSelectScopeElement(this);
+}
+
+/// Keeps what each widget depends on.
+///
+/// Unlike [InheritedModel], it forgets the previous index of an item when that
+/// changes, so the item doesn't rebuild for it anymore.
+class _DragSelectScopeElement extends InheritedElement {
+  _DragSelectScopeElement(DragSelectScope super.widget);
+
+  @override
+  void updateDependencies(Element dependent, Object? aspect) =>
+      setDependencies(dependent, aspect);
+
+  @override
+  void notifyDependent(DragSelectScope oldWidget, Element dependent) {
+    final scope = widget as DragSelectScope;
+    if (scope._hasChanged(oldWidget, getDependencies(dependent))) {
+      super.notifyDependent(oldWidget, dependent);
+    }
+  }
 }
 
 /// Marks the area of an item, so that hit testing tells its view which item is
@@ -79,11 +110,11 @@ class DragSelectScope extends InheritedModel<Object> {
 /// Internal to the package: it must not be exported.
 @immutable
 class DragSelectItemTag {
-  /// Creates the tag of the item at [index] of [view].
-  const DragSelectItemTag({required this.view, required this.index});
+  /// Creates the tag of the item at [index] of the view that has [items].
+  const DragSelectItemTag({required this.items, required this.index});
 
-  /// The [DragSelectScope.view] the item belongs to.
-  final Object view;
+  /// The [DragSelectScope.items] of the view the item belongs to.
+  final DragSelectItems items;
 
   /// The index of the item.
   final int index;
