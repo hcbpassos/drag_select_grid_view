@@ -1531,6 +1531,173 @@ void main() {
     );
   });
 
+  group("Dragging to empty space along the grid's axes.", () {
+    final item0 = find.byKey(const ValueKey('grid-item-0'));
+
+    /// Creates a [DragSelectGridView] with 10 items, 4 per line across the
+    /// main axis, so the last line holds only items 8 and 9.
+    Future<DragSelectGridViewState> setUpGrid(
+      WidgetTester tester, {
+      Axis scrollDirection = Axis.vertical,
+      bool reverse = false,
+      TextDirection textDirection = TextDirection.ltr,
+      double spacing = 0,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: textDirection,
+            child: DragSelectGridView(
+              itemCount: 10,
+              scrollDirection: scrollDirection,
+              reverse: reverse,
+              itemBuilder: (_, index, __) => Container(
+                key: ValueKey('grid-item-$index'),
+              ),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.state(gridFinder);
+    }
+
+    /// Long-presses item 0, drags to [target] and lifts the finger.
+    Future<void> dragFromItem0To(WidgetTester tester, Offset target) async {
+      final gesture = await longPressDown(tester: tester, finder: item0);
+      await tester.pump();
+      await dragDown(
+        tester: tester,
+        previousGesture: gesture,
+        offset: target - tester.getCenter(item0),
+      );
+      await gesture.up();
+      await tester.pump();
+    }
+
+    Rect itemRect(WidgetTester tester, int index) =>
+        tester.getRect(find.byKey(ValueKey('grid-item-$index')));
+
+    testWidgets(
+      "Given a horizontal grid with spacing, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging to the gap between items 2 and 3 in the first column, "
+      ""
+      "then no item past item 2 gets selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          scrollDirection: Axis.horizontal,
+          spacing: 20,
+        );
+
+        final gap = Offset(
+          itemRect(tester, 2).center.dx,
+          (itemRect(tester, 2).bottom + itemRect(tester, 3).top) / 2,
+        );
+        await dragFromItem0To(tester, gap);
+
+        expect(state.isSelecting, isTrue);
+        expect(state.selectedIndexes, contains(0));
+        expect(state.selectedIndexes, everyElement(lessThanOrEqualTo(2)));
+      },
+    );
+
+    testWidgets(
+      "Given a horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging right of the last column, level with the first row, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, scrollDirection: Axis.horizontal);
+
+        final lastItem = itemRect(tester, 9);
+        final target = Offset(
+          lastItem.right + lastItem.width / 2,
+          itemRect(tester, 0).center.dy,
+        );
+        await dragFromItem0To(tester, target);
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a right-to-left horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging left of the last column, level with the first row, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          scrollDirection: Axis.horizontal,
+          textDirection: TextDirection.rtl,
+        );
+
+        final lastItem = itemRect(tester, 9);
+        final target = Offset(
+          lastItem.left - lastItem.width / 2,
+          itemRect(tester, 0).center.dy,
+        );
+        await dragFromItem0To(tester, target);
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a right-to-left vertical grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging to the empty space left of the last item, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          textDirection: TextDirection.rtl,
+        );
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center - Offset(lastItem.width, 0),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a reversed vertical grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging above all items, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, reverse: true);
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center - Offset(0, lastItem.height),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+  });
+
   group("Horizontal auto-scrolling integration tests.", () {
     testWidgets(
       "Given a horizontal scroll direction, "

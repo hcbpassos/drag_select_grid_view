@@ -529,50 +529,67 @@ class DragSelectGridViewState extends State<DragSelectGridView>
     final ancestor = context.findRenderObject();
     if (ancestor == null || _elements.isEmpty) return -1;
 
-    return _findLastIndexPastItems(ancestor, offset) ??
-        _findFirstIndexBeforeItems(ancestor, offset) ??
+    final mainAxis = getAxisDirectionFromAxisReverseAndDirectionality(
+      context,
+      widget.scrollDirection,
+      widget.reverse,
+    );
+    final crossAxis = switch (widget.scrollDirection) {
+      Axis.vertical => textDirectionToAxisDirection(Directionality.of(context)),
+      Axis.horizontal => AxisDirection.down,
+    };
+
+    return _findLastIndexPastItems(ancestor, offset, mainAxis, crossAxis) ??
+        _findFirstIndexBeforeItems(ancestor, offset, mainAxis) ??
         -1;
   }
 
   /// Returns the last item's index if [offset] is past or beside it,
   /// or `null` otherwise.
   ///
-  /// Handles trailing empty space in a partial last row and offsets
-  /// that are entirely past all items.
-  int? _findLastIndexPastItems(RenderObject ancestor, Offset offset) {
+  /// Handles trailing empty space in a partial last row (or column) and
+  /// offsets that are entirely past all items, along the grid's [mainAxis]
+  /// and [crossAxis], the directions in which the items are laid out.
+  int? _findLastIndexPastItems(
+    RenderObject ancestor,
+    Offset offset,
+    AxisDirection mainAxis,
+    AxisDirection crossAxis,
+  ) {
     final lastElement = _elements.reduce(
       (a, b) => a.widget.index > b.widget.index ? a : b,
     );
 
     final lastRect = _elementRect(lastElement, ancestor);
+    final main = _spanAlong(mainAxis, lastRect);
+    final cross = _spanAlong(crossAxis, lastRect);
 
-    final isOnSameRow =
-        offset.dy >= lastRect.top && offset.dy < lastRect.bottom;
-    final isPastLastItemHorizontally = offset.dx >= lastRect.right;
+    final mainPosition = _positionAlong(mainAxis, offset);
+    final isInLastLine = mainPosition >= main.start && mainPosition < main.end;
+    final isPastLastItemInLine = _positionAlong(crossAxis, offset) >= cross.end;
+    final isPastAllItems = mainPosition >= main.end;
 
-    final isPastAllItems = widget.reverse
-        ? offset.dy < lastRect.top
-        : offset.dy >= lastRect.bottom;
-
-    if ((isOnSameRow && isPastLastItemHorizontally) || isPastAllItems) {
+    if ((isInLastLine && isPastLastItemInLine) || isPastAllItems) {
       return lastElement.widget.index;
     }
 
     return null;
   }
 
-  /// Returns the first item's index if [offset] is before all items,
-  /// or `null` otherwise.
-  int? _findFirstIndexBeforeItems(RenderObject ancestor, Offset offset) {
+  /// Returns the first item's index if [offset] is before all items along the
+  /// grid's [mainAxis], or `null` otherwise.
+  int? _findFirstIndexBeforeItems(
+    RenderObject ancestor,
+    Offset offset,
+    AxisDirection mainAxis,
+  ) {
     final firstElement = _elements.reduce(
       (a, b) => a.widget.index < b.widget.index ? a : b,
     );
 
     final firstRect = _elementRect(firstElement, ancestor);
-
-    final isBeforeAllItems = widget.reverse
-        ? offset.dy >= firstRect.bottom
-        : offset.dy < firstRect.top;
+    final isBeforeAllItems = _positionAlong(mainAxis, offset) <
+        _spanAlong(mainAxis, firstRect).start;
 
     return isBeforeAllItems ? firstElement.widget.index : null;
   }
@@ -585,4 +602,23 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   void _notifySelectionChange() {
     _gridController?.value = Selection(_selectionManager.selectedIndexes);
   }
+}
+
+/// The position of [offset] along [direction]: it grows as [offset] moves
+/// towards [direction].
+double _positionAlong(AxisDirection direction, Offset offset) {
+  return switch (direction) {
+    AxisDirection.down => offset.dy,
+    AxisDirection.up => -offset.dy,
+    AxisDirection.right => offset.dx,
+    AxisDirection.left => -offset.dx,
+  };
+}
+
+/// Where [rect] starts and ends along [direction], as positions given by
+/// [_positionAlong].
+({double start, double end}) _spanAlong(AxisDirection direction, Rect rect) {
+  final a = _positionAlong(direction, rect.topLeft);
+  final b = _positionAlong(direction, rect.bottomRight);
+  return (start: a < b ? a : b, end: a < b ? b : a);
 }
