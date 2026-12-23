@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -38,6 +40,11 @@ import 'drag_select_trigger.dart';
 /// [autoScroll] says. While it scrolls, a finger beyond that edge selects as if
 /// it were at it. Something that has this view inside never scrolls.
 ///
+/// The selection is made of positions: it stays the same when the list changes,
+/// even if it got shorter and some of the selected positions are gone. To drop
+/// or move them, set [DragSelectController.selectedIndexes] when you change the
+/// list. If the list gets shorter during a drag, the drag stops at its new end.
+///
 /// While [DragSelectController.isSelecting], a back press clears the selection
 /// and leaves the selection mode, and the next one leaves the page. A
 /// [PopScope] on the page whose `canPop` is false comes first: it gets the back
@@ -68,6 +75,10 @@ class DragSelectView extends StatefulWidget {
   /// It's never asked before unselecting an item. While it runs,
   /// `controller.selectedIndexes` is the selection built so far, so it can also
   /// set a limit. It must not change the controller.
+  ///
+  /// A drag asks about an item when it gets to it, and only again after pulling
+  /// back from it. If the list gets shorter during the drag, it doesn't ask
+  /// about items that are gone, as far as the view can tell from what's shown.
   ///
   /// If null, all items can be selected.
   final bool Function(int index)? canSelect;
@@ -110,7 +121,8 @@ class DragSelectView extends StatefulWidget {
 class _DragSelectViewState extends State<DragSelectView>
     with SingleTickerProviderStateMixin {
   final _childKey = GlobalKey();
-  late final _items = DragSelectItems(context);
+  late final _items =
+      DragSelectItems(context, onChange: _followListAfterLayout);
   late final DragSelectAutoScroller _autoScroller;
   var _debugHasWarnedAboutNoItems = false;
 
@@ -133,7 +145,7 @@ class _DragSelectViewState extends State<DragSelectView>
     _autoScroller = DragSelectAutoScroller(
       vsync: this,
       items: _items,
-      onScroll: _followFingerAfterLayout,
+      onScroll: _followListAfterLayout,
       autoScroll: widget.autoScroll,
     );
     widget.controller.addListener(_handleControllerChange);
@@ -156,7 +168,7 @@ class _DragSelectViewState extends State<DragSelectView>
     }
     if (widget.autoScroll != oldWidget.autoScroll) {
       _autoScroller.autoScroll = widget.autoScroll;
-      _followFingerAfterLayout();
+      _followListAfterLayout();
     }
     _updateBackEntries();
   }
@@ -193,8 +205,9 @@ class _DragSelectViewState extends State<DragSelectView>
     final drag = widget.controller.startDrag(
       index,
       behavior: widget.dragBehavior,
-      canSelect: widget.canSelect,
+      canSelect: _canSelect,
     );
+    _items.startFollowingEnd();
     setState(() => _drag = drag);
   }
 
@@ -212,27 +225,39 @@ class _DragSelectViewState extends State<DragSelectView>
 
     final index = _findItemAt(finger) ??
         _items.findEndAt(finger, currentIndex: drag.currentIndex);
-    if (index != null) drag.moveTo(index, canSelect: widget.canSelect);
+    if (index != null) _moveDragTo(drag, index);
     _autoScroller.follow(drag, finger);
     if (index != null) return;
 
     // Beyond the edge of what's scrolling, the drag goes on at the edge.
     final position = _autoScroller.fingerAtEdge;
     final indexAtEdge = position == null ? null : _findItemAt(position);
-    if (indexAtEdge != null) {
-      drag.moveTo(indexAtEdge, canSelect: widget.canSelect);
-    }
+    if (indexAtEdge != null) _moveDragTo(drag, indexAtEdge);
   }
 
-  /// Follows a still finger once what moved under it is laid out: until then,
-  /// items are found where they were.
-  void _followFingerAfterLayout() {
-    if (_finger == null || _isFollowingScheduled) return;
+  bool _canSelect(int index) => widget.canSelect?.call(index) ?? true;
+
+  /// Takes the drag to the item at [index], which is there now.
+  void _moveDragTo(SelectionDrag drag, int index) {
+    // On the way from where the drag started, items may be gone.
+    final last = math.max(index, _items.lastKnownIndex);
+    drag.moveTo(
+      index,
+      canSelect: (i) => i <= last && _canSelect(i),
+    );
+  }
+
+  /// Follows the end of the list, and a still finger, once what changed is laid
+  /// out: until then, items are found where they were.
+  void _followListAfterLayout() {
+    if (!_isDragging || _isFollowingScheduled) return;
     _isFollowingScheduled = true;
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         _isFollowingScheduled = false;
-        if (mounted) _followFinger();
+        if (!mounted || !_isDragging) return;
+        _items.updateEnd();
+        _followFinger();
       })
       ..ensureVisualUpdate();
   }
@@ -241,7 +266,7 @@ class _DragSelectViewState extends State<DragSelectView>
   bool _handleNotification(Notification notification) {
     if (notification is ScrollUpdateNotification ||
         notification is ScrollMetricsNotification) {
-      _followFingerAfterLayout();
+      _followListAfterLayout();
     }
     return false;
   }

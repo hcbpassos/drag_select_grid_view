@@ -196,6 +196,10 @@ class SelectionDrag {
   final bool _unselects;
   final Set<int> _selectionBefore;
 
+  /// What `canSelect` said about the items between the start and
+  /// [currentIndex].
+  var _answers = const <int, bool>{};
+
   /// The last index the drag moved to, or null before the first step.
   int? _currentIndex;
 
@@ -213,11 +217,15 @@ class SelectionDrag {
   /// Listeners are told at most once. Does nothing if the drag isn't active or
   /// is already at [index]. If [canSelect] throws, the selection stays as it
   /// was before this step.
+  ///
+  /// [canSelect] isn't asked again about the items the drag is already over:
+  /// the list may have got shorter since, and they may be gone.
   void moveTo(int index, {required bool Function(int index)? canSelect}) {
     if (!isActive || index == _currentIndex) return;
 
     // Every step starts over from the selection before the drag. That's what
-    // restores items when pulling back, and what keeps a limit exact.
+    // restores items when pulling back. The answers so far stay right, even
+    // with a limit, because each one only depends on the items before it.
     final selection = Set.of(_selectionBefore);
     _controller._runWithSelection(
       selection,
@@ -237,13 +245,17 @@ class SelectionDrag {
     Set<int> selection,
     bool Function(int index)? canSelect,
   ) {
+    final answers = <int, bool>{};
     final step = index < _startIndex ? -1 : 1;
     for (var i = _startIndex; i != index + step; i += step) {
       if (_unselects) {
         selection.remove(i);
-      } else if (!selection.contains(i) && (canSelect?.call(i) ?? true)) {
-        selection.add(i);
+      } else if (!selection.contains(i)) {
+        final isAllowed =
+            canSelect == null || (answers[i] = _answers[i] ?? canSelect(i));
+        if (isAllowed) selection.add(i);
       }
     }
+    _answers = answers;
   }
 }
