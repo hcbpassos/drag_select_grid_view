@@ -11,7 +11,7 @@
 * Add `onlyWhenSelecting` to both triggers, `DragSelectTrigger.longPress()` and `.crossAxis()`: while not selecting, the gesture is left to your app ([#112](https://github.com/hcbpassos/drag_select_grid_view/issues/112)).
 * Add `speed` to both kinds of auto-scroll, and `maxSpeed` to `DragSelectAutoScroll.accelerating()` ([#112](https://github.com/hcbpassos/drag_select_grid_view/issues/112)).
 * Dragging back now restores what was selected before the drag, instead of unselecting it ([#94](https://github.com/hcbpassos/drag_select_grid_view/issues/94)).
-* Auto-scroll now slows down over about 75 pixels when the finger leaves the edge or is lifted, instead of about 100, and a bit further from a higher speed ([#112](https://github.com/hcbpassos/drag_select_grid_view/issues/112)).
+* Auto-scroll now slows down over about 75 pixels when the finger leaves the edge or is lifted, instead of going on for about 100. From a higher speed, it's up to 150 pixels ([#112](https://github.com/hcbpassos/drag_select_grid_view/issues/112)).
 * Fix auto-scroll going the wrong way in a horizontal grid in a right-to-left language ([#109](https://github.com/hcbpassos/drag_select_grid_view/pull/109)).
 * Fix Android's predictive back closing the app, instead of clearing the selection, on the first page of an app ([#108](https://github.com/hcbpassos/drag_select_grid_view/pull/108)).
 * Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).

@@ -13,8 +13,8 @@ import 'package:flutter/foundation.dart';
 /// It starts when the finger moves to less than [hotspotExtent] from an edge,
 /// or beyond it. When the finger leaves the edge or is lifted, it slows down
 /// and stops within a third of a second. The selection follows the finger until
-/// it's lifted, and doesn't change after that. Touching the view, or anything
-/// else that scrolls, stops it sooner.
+/// it's lifted, and doesn't change after that. Anything else that scrolls stops
+/// it sooner, and so does touching the view once the finger was lifted.
 @immutable
 final class DragSelectAutoScroll {
   /// Scrolls at the same [speed] the whole time.

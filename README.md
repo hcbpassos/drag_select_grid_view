@@ -201,7 +201,7 @@ DragSelectView(
 If no trigger can start a selection, give the user another way, such as a "Select" button.
 
 Your app may use the same gestures. This is who gets them:
-- **Long presses:** your handler around a `DragSelectItem` always goes first. One inside its `builder` goes first while a tap wouldn't select, so not while selecting. One around the `DragSelectView` only gets what `longPress()` doesn't take. To keep all long presses for yourself, for example to reorder the items, leave `longPress()` out.
+- **Long presses:** put your handler around the `DragSelectItem`, where it always goes first. One around the `DragSelectView` gets none, not even where there's no item. With `onlyWhenSelecting: true`, it gets them while not selecting. To keep all long presses for yourself, for example to reorder the items, leave `longPress()` out.
 - **Sideways swipes:** `crossAxis()` goes before what's around the `DragSelectView`. So a `TabBarView` or `PageView` there doesn't turn when the user swipes over the items. It does when they swipe where there's no item. With `onlyWhenSelecting: true`, it also does while not selecting. What's inside the view goes first, such as a `Dismissible` around an item.
 - If your app lets the mouse drag to scroll (`dragDevices`), a slanted drag with the mouse scrolls instead of selecting.
 
@@ -229,7 +229,7 @@ DragSelectView(
 )
 ```
 
-When the finger leaves the edge or is lifted, the scroll slows down and stops within a third of a second. The selection follows the finger until it's lifted, and doesn't change after that. A touch stops the scroll sooner.
+When the finger leaves the edge or is lifted, the scroll slows down and stops within a third of a second. The selection follows the finger until it's lifted, and doesn't change after that. Once it's lifted, a touch stops the scroll sooner.
 
 ## The back button
 

@@ -1058,6 +1058,32 @@ void main() {
       expect(controller.selectedIndexes, {0});
     });
 
+    testWidgets("Where there's no item, one around the view gets it only then.",
+        (tester) async {
+      final longPresses = <String>[];
+      // Below the 6 items, which are 100 tall.
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<void> longPressBelow(DragSelectTrigger trigger) async {
+        await tester.pumpWidget(
+          createHandledView(longPresses, dragTriggers: [trigger]),
+        );
+        await tester.longPressAt(const Offset(400, 800));
+        await tester.pump();
+      }
+
+      await longPressBelow(const DragSelectTrigger.longPress());
+      expect(longPresses, isEmpty);
+      await longPressBelow(whenSelecting);
+      expect(longPresses, ["view"]);
+
+      controller.enterSelectionMode();
+      await longPressBelow(whenSelecting);
+      expect(longPresses, ["view"]);
+      expect(controller.selectedIndexes, isEmpty);
+    });
+
     testWidgets("Twice, it works whenever either allows it.", (tester) async {
       const always = DragSelectTrigger.longPress();
       for (final dragTriggers in [

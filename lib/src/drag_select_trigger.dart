@@ -15,8 +15,9 @@ final class DragSelectTrigger {
   /// Long-pressing an item, then dragging without lifting the finger.
   ///
   /// A long-press handler of the app around a [DragSelectItem] goes first, and
-  /// then this one doesn't start a drag. One around the [DragSelectView] only
-  /// gets the long presses that this one doesn't take.
+  /// then this one doesn't start a drag. One around the [DragSelectView] gets no
+  /// long press, not even where there's no item. With [onlyWhenSelecting], it
+  /// gets them while not selecting.
   const DragSelectTrigger.longPress({this.onlyWhenSelecting = false})
       : _gesture = DragSelectGesture.longPress;
 

@@ -75,11 +75,15 @@ void main() {
   Widget createView({
     Key? key,
     DragSelectAutoScroll autoScroll = const DragSelectAutoScroll.steady(),
+    List<DragSelectTrigger> dragTriggers = const [
+      DragSelectTrigger.longPress(),
+    ],
     Widget? child,
   }) =>
       DragSelectView(
         key: key,
         controller: controller,
+        dragTriggers: dragTriggers,
         autoScroll: autoScroll,
         child: child ?? createGrid(),
       );
@@ -872,6 +876,52 @@ void main() {
       });
     }
 
+    for (final (name, textDirection, axis, reverse) in [
+      ("vertical", TextDirection.ltr, Axis.vertical, false),
+      ("reversed", TextDirection.ltr, Axis.vertical, true),
+      ("horizontal", TextDirection.ltr, Axis.horizontal, false),
+      ("right-to-left horizontal", TextDirection.rtl, Axis.horizontal, false),
+    ]) {
+      testWidgets("After lifting, over 75 pixels towards the edge, $name.",
+          (tester) async {
+        final (start, end) = switch (axis) {
+          Axis.vertical => (const Offset(300, 5), const Offset(300, 595)),
+          Axis.horizontal => (const Offset(5, 300), const Offset(795, 300)),
+        };
+        final endIsForward = !reverse && textDirection == TextDirection.ltr;
+        for (final (edge, isForward) in [
+          (end, endIsForward),
+          (start, !endIsForward),
+        ]) {
+          startAt(500);
+          await pumpApp(
+            tester,
+            Directionality(
+              textDirection: textDirection,
+              child: createView(
+                key: UniqueKey(),
+                child: createGrid(scrollDirection: axis, reverse: reverse),
+              ),
+            ),
+          );
+          final gesture = await drag(
+            tester,
+            from: const Offset(410, 310),
+            to: edge,
+          );
+          await pumpSteps(tester, 2);
+          final before = scrollController.offset;
+          expect(before, isForward ? 600 : 400);
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(
+            scrollController.offset - before,
+            moreOrLessEquals(isForward ? 75 : -75),
+          );
+        }
+      });
+    }
+
     testWidgets("From what it had while it was speeding up.", (tester) async {
       await pumpApp(
         tester,
@@ -1050,6 +1100,31 @@ void main() {
         await expectStopped(tester);
       });
     }
+
+    testWidgets("A sideways swipe that stops it selects.", (tester) async {
+      await scrollAndEnd(
+        tester,
+        endings["is lifted"]!,
+        view: createView(
+          dragTriggers: const [
+            DragSelectTrigger.longPress(),
+            DragSelectTrigger.crossAxis(),
+          ],
+        ),
+      );
+      await pumpSteps(tester);
+      final before = scrollController.offset;
+      expect(scrollController.position.isScrollingNotifier.value, isTrue);
+      controller.clear();
+      // The content is between 100 and 175, so this is in the line of 16.
+      final gesture = await tester.startGesture(const Offset(100, 310));
+      await gesture.moveBy(const Offset(40, 0));
+      await moveTo(tester, gesture, const Offset(500, 310));
+      expect(controller.selectedIndexes, _range(16, 18));
+      await gesture.up();
+      await expectStopped(tester);
+      expect(scrollController.offset, before);
+    });
 
     testWidgets("The user's own scroll goes first.", (tester) async {
       await scrollAndEnd(tester, endings["is lifted"]!);
