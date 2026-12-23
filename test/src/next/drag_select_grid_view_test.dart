@@ -342,6 +342,16 @@ void main() {
       });
     }
 
+    testWidgets("Below where it started, keeps the start without a canSelect.",
+        (tester) async {
+      await pumpGrid(tester, createGrid(itemCount: 20));
+      final gesture = await longPress(tester, 14);
+      await pumpGrid(tester, createGrid(itemCount: 6));
+      await moveTo(tester, gesture, tester.getCenter(_item(3)));
+      expect(controller.selectedIndexes, {3, 4, 5, 14});
+      await gesture.up();
+    });
+
     testWidgets("Deleting the selected items and clearing at once works.",
         (tester) async {
       final photos = [for (var i = 0; i < 20; i++) "photo $i"];

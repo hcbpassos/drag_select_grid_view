@@ -78,7 +78,7 @@ class DragSelectView extends StatefulWidget {
   ///
   /// A drag asks about an item when it gets to it, and only again after pulling
   /// back from it. If the list gets shorter during the drag, it doesn't ask
-  /// about items that are gone.
+  /// about items that are gone, as far as the view can tell from what's shown.
   ///
   /// If null, all items can be selected.
   final bool Function(int index)? canSelect;
@@ -132,9 +132,6 @@ class _DragSelectViewState extends State<DragSelectView>
   /// Where that finger last moved to, or null if it didn't move yet.
   Offset? _finger;
   var _isFollowingScheduled = false;
-
-  /// Whether something in the view scrolled since the last layout.
-  var _hasScrolled = false;
 
   bool get _isDragging => _drag?.isActive ?? false;
 
@@ -208,9 +205,8 @@ class _DragSelectViewState extends State<DragSelectView>
     final drag = widget.controller.startDrag(
       index,
       behavior: widget.dragBehavior,
-      canSelect: widget.canSelect,
+      canSelect: _canSelect,
     );
-    _hasScrolled = false;
     _items.startFollowingEnd();
     setState(() => _drag = drag);
   }
@@ -239,13 +235,15 @@ class _DragSelectViewState extends State<DragSelectView>
     if (indexAtEdge != null) _moveDragTo(drag, indexAtEdge);
   }
 
+  bool _canSelect(int index) => widget.canSelect?.call(index) ?? true;
+
   /// Takes the drag to the item at [index], which is there now.
   void _moveDragTo(SelectionDrag drag, int index) {
     // On the way from where the drag started, items may be gone.
     final last = math.max(index, _items.lastKnownIndex);
     drag.moveTo(
       index,
-      canSelect: (i) => i <= last && (widget.canSelect?.call(i) ?? true),
+      canSelect: (i) => i <= last && _canSelect(i),
     );
   }
 
@@ -258,8 +256,7 @@ class _DragSelectViewState extends State<DragSelectView>
       ..addPostFrameCallback((_) {
         _isFollowingScheduled = false;
         if (!mounted || !_isDragging) return;
-        _items.updateEnd(hasScrolled: _hasScrolled);
-        _hasScrolled = false;
+        _items.updateEnd();
         _followFinger();
       })
       ..ensureVisualUpdate();
@@ -267,7 +264,6 @@ class _DragSelectViewState extends State<DragSelectView>
 
   /// The app may scroll during a drag too, and more items may load at the end.
   bool _handleNotification(Notification notification) {
-    if (notification is ScrollUpdateNotification) _hasScrolled = true;
     if (notification is ScrollUpdateNotification ||
         notification is ScrollMetricsNotification) {
       _followListAfterLayout();

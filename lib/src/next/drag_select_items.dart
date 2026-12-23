@@ -26,10 +26,7 @@ class DragSelectItems {
   int get lastKnownIndex => _lastKnownIndex;
   var _lastKnownIndex = -1;
 
-  /// The last item in the latest layout, or -1 if there was none.
-  var _lastLaidOutIndex = -1;
-
-  /// The scrollables around it.
+  /// The scrollables around the last item that was laid out.
   var _scrollablesOfLast = const <ScrollableState>[];
 
   var _debugIsCheckScheduled = false;
@@ -55,32 +52,27 @@ class DragSelectItems {
   /// Finds [lastKnownIndex] from what's laid out now, when a drag starts.
   void startFollowingEnd() {
     _lastKnownIndex = -1;
-    _lastLaidOutIndex = -1;
-    updateEnd(hasScrolled: false);
+    updateEnd();
   }
 
   /// Updates [lastKnownIndex] from what's laid out now.
   ///
   /// Nobody tells the view how many items there are, and an item that isn't
   /// built anymore may just have been scrolled away. So the list only counts as
-  /// shorter if there's nothing left to scroll after the last item, or if the
-  /// ones after it went away while nothing scrolled.
+  /// shorter if there's nothing left to scroll after the last item.
   ///
-  /// [hasScrolled] is whether something did since the last call. Must be called
-  /// after each layout that changed something.
-  void updateEnd({required bool hasScrolled}) {
+  /// A known limit: if it got shorter before a footer that still has something to
+  /// scroll, it isn't noticed.
+  ///
+  /// Must be called after each layout that changed something.
+  void updateEnd() {
     final last = _findVisibleEnds()?.last;
     final index = last?.value ?? -1;
     if (last != null) _scrollablesOfLast = _scrollablesAround(last.key);
 
-    final wentAway = index < _lastLaidOutIndex && !hasScrolled;
-    final isEnd = last == null
-        ? wentAway || _scrollablesOfLast.every(_showsEverything)
-        : wentAway && _endsInSight(last.key) ||
-            _scrollablesOfLast.every(_isScrolledToEnd);
-
+    final isEnd = _scrollablesOfLast
+        .every(last == null ? _showsEverything : _isScrolledToEnd);
     if (isEnd || index > _lastKnownIndex) _lastKnownIndex = index;
-    _lastLaidOutIndex = index;
   }
 
   static bool _showsEverything(ScrollableState scrollable) =>
@@ -88,15 +80,6 @@ class DragSelectItems {
 
   static bool _isScrolledToEnd(ScrollableState scrollable) =>
       !DragSelectScrollable(scrollable).canScrollTo(scrollable.axisDirection);
-
-  /// Whether what comes after [item] is in sight too, so that there would be
-  /// another item if it had one after it.
-  bool _endsInSight(BuildContext item) {
-    final scrollable = _scrollablesAround(item).firstOrNull;
-    final mainAxis = scrollable?.axisDirection ?? AxisDirection.down;
-    return _spanAlong(mainAxis, _rectOf(item)).end <
-        _spanAlong(mainAxis, _findVisibleArea(scrollable)).end;
-  }
 
   /// The index of the last item if [globalPosition] is past it, or of the first
   /// one if it's before it.

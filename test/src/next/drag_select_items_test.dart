@@ -593,25 +593,6 @@ void main() {
       await gesture.up();
     });
 
-    testWidgets("Before a tall footer, so that there's still more to scroll.",
-        (tester) async {
-      setCount(20);
-      await pumpList(
-        tester,
-        createSlivers: () => [
-          createSliver(),
-          const SliverToBoxAdapter(child: SizedBox(height: 2000)),
-        ],
-      );
-      final gesture = await longPress(tester, 18);
-      await moveToItem(tester, gesture, 14);
-      await resize(tester, 6);
-      expect(scrollController.position.extentAfter, greaterThan(0));
-      await moveToItem(tester, gesture, 2);
-      expect(controller.selectedIndexes, {...range(2, 5), ...range(14, 18)});
-      await gesture.up();
-    });
-
     testWidgets("In several sections, with the finger on a header.",
         (tester) async {
       setCount(20);
