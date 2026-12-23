@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'drag_select_auto_scroll.dart';
+import 'drag_select_auto_scroller.dart';
 import 'drag_select_controller.dart';
 import 'drag_select_drag.dart';
 import 'drag_select_items.dart';
@@ -32,6 +34,10 @@ import 'drag_select_trigger.dart';
 /// to it. Anywhere else without an item, such as on a header between two
 /// sections, the drag stays at the last item it reached.
 ///
+/// Dragging near an edge scrolls what's between the item and this view, as
+/// [autoScroll] says. While it scrolls, a finger beyond that edge selects as if
+/// it were at it. Something that has this view inside never scrolls.
+///
 /// While [DragSelectController.isSelecting], a back press clears the selection
 /// and leaves the selection mode, and the next one leaves the page. A
 /// [PopScope] on the page whose `canPop` is false comes first: it gets the back
@@ -46,6 +52,7 @@ class DragSelectView extends StatefulWidget {
     this.tapBehavior = const DragSelectTap.toggleWhenSelecting(),
     this.dragBehavior = const DragSelectDrag.select(),
     this.dragTriggers = const [DragSelectTrigger.longPress()],
+    this.autoScroll = const DragSelectAutoScroll.steady(),
     this.impliesAppBarDismissal = true,
     required this.child,
   });
@@ -79,6 +86,11 @@ class DragSelectView extends StatefulWidget {
   /// A change applies from the next drag on.
   final List<DragSelectTrigger> dragTriggers;
 
+  /// How dragging near an edge scrolls.
+  ///
+  /// A change applies right away, even to the current drag.
+  final DragSelectAutoScroll autoScroll;
+
   /// Whether an app bar on the page shows a back button while selecting, even
   /// if there's no page to go back to.
   ///
@@ -95,13 +107,19 @@ class DragSelectView extends StatefulWidget {
   State<DragSelectView> createState() => _DragSelectViewState();
 }
 
-class _DragSelectViewState extends State<DragSelectView> {
+class _DragSelectViewState extends State<DragSelectView>
+    with SingleTickerProviderStateMixin {
   final _childKey = GlobalKey();
   late final _items = DragSelectItems(context);
+  late final DragSelectAutoScroller _autoScroller;
   var _debugHasWarnedAboutNoItems = false;
 
   /// The drag of the finger that's down, which may not be active anymore.
   SelectionDrag? _drag;
+
+  /// Where that finger last moved to, or null if it didn't move yet.
+  Offset? _finger;
+  var _isFollowingScheduled = false;
 
   bool get _isDragging => _drag?.isActive ?? false;
 
@@ -112,6 +130,12 @@ class _DragSelectViewState extends State<DragSelectView> {
   @override
   void initState() {
     super.initState();
+    _autoScroller = DragSelectAutoScroller(
+      vsync: this,
+      items: _items,
+      onScroll: _followFingerAfterLayout,
+      autoScroll: widget.autoScroll,
+    );
     widget.controller.addListener(_handleControllerChange);
   }
 
@@ -130,12 +154,17 @@ class _DragSelectViewState extends State<DragSelectView> {
       oldWidget.controller.backEntries.removeView(this);
       widget.controller.addListener(_handleControllerChange);
     }
+    if (widget.autoScroll != oldWidget.autoScroll) {
+      _autoScroller.autoScroll = widget.autoScroll;
+      _followFingerAfterLayout();
+    }
     _updateBackEntries();
   }
 
   @override
   void dispose() {
     _drag?.end();
+    _autoScroller.dispose();
     widget.controller.removeListener(_handleControllerChange);
     widget.controller.backEntries.removeView(this);
     super.dispose();
@@ -170,10 +199,51 @@ class _DragSelectViewState extends State<DragSelectView> {
   }
 
   void _moveDrag(Offset globalPosition) {
-    if (!_isDragging) return;
-    final index =
-        _findItemAt(globalPosition) ?? _items.findEndAt(globalPosition);
-    if (index != null) _drag?.moveTo(index, canSelect: widget.canSelect);
+    _finger = globalPosition;
+    _followFinger();
+  }
+
+  /// Takes the drag to what's under the finger now, and scrolls if that's near
+  /// an edge.
+  void _followFinger() {
+    final drag = _drag;
+    final finger = _finger;
+    if (drag == null || finger == null || !drag.isActive) return;
+
+    final index = _findItemAt(finger) ?? _items.findEndAt(finger);
+    if (index != null) drag.moveTo(index, canSelect: widget.canSelect);
+    _autoScroller.follow(drag, finger);
+    if (index != null) return;
+
+    // Beyond the edge of what's scrolling, the drag goes on at the edge.
+    final position = _autoScroller.fingerAtEdge;
+    final indexAtEdge = position == null ? null : _findItemAt(position);
+    if (indexAtEdge != null) {
+      drag.moveTo(indexAtEdge, canSelect: widget.canSelect);
+    }
+  }
+
+  /// Follows a still finger once what moved under it is laid out: until then,
+  /// items are found where they were.
+  void _followFingerAfterLayout() {
+    if (_finger == null || _isFollowingScheduled) return;
+    _isFollowingScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _isFollowingScheduled = false;
+        if (mounted) _followFinger();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// The app may scroll during a drag too, and more items may load at the end.
+  bool _handleNotification(Notification notification) {
+    if (notification is ScrollUpdateNotification ||
+        notification is ScrollEndNotification ||
+        notification is ScrollMetricsNotification) {
+      _followFingerAfterLayout();
+    }
+    return false;
   }
 
   void _endDrag() {
@@ -182,6 +252,8 @@ class _DragSelectViewState extends State<DragSelectView> {
       _drag?.end();
       _drag = null;
     });
+    _finger = null;
+    _autoScroller.stop();
   }
 
   /// The index of this view's item at [globalPosition], or null if there's
@@ -240,7 +312,10 @@ class _DragSelectViewState extends State<DragSelectView> {
           selectedIndexes: widget.controller.selectedIndexes,
           tapsSelect: _tapsSelect,
           onTapItem: _handleTapItem,
-          child: widget.child,
+          child: NotificationListener<Notification>(
+            onNotification: _handleNotification,
+            child: widget.child,
+          ),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
@@ -14,6 +15,9 @@ void main() {
 
   setUp(() => controller = DragSelectController());
 
+  // While it scrolls, a drag beyond the edge goes on at the edge.
+  const noAutoScroll = DragSelectAutoScroll.steady(hotspotExtent: 0);
+
   Finder item(int index) => find.byKey(ValueKey(index));
 
   Widget createItem(int index) => DragSelectItem(
@@ -23,7 +27,11 @@ void main() {
       );
 
   Widget createView(Widget child) => MaterialApp(
-        home: DragSelectView(controller: controller, child: child),
+        home: DragSelectView(
+          controller: controller,
+          autoScroll: noAutoScroll,
+          child: child,
+        ),
       );
 
   /// A grid with 4 items per line, so that 10 items leave the last line with
@@ -279,6 +287,7 @@ void main() {
               height: 300,
               child: DragSelectView(
                 controller: controller,
+                autoScroll: noAutoScroll,
                 child: GridView.count(
                   controller: scrollController,
                   crossAxisCount: 4,
