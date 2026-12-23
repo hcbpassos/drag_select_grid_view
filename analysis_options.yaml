@@ -1,6 +1,5 @@
-include: package:flutter_lints/flutter.yaml
+analyzer:
+  exclude:
+    - build/**
 
-linter:
-  rules:
-    - prefer_typing_uninitialized_variables
-    - use_function_type_syntax_for_parameters
+include: package:flutter_lints/flutter.yaml

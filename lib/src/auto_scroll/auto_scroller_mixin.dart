@@ -6,17 +6,24 @@ import 'auto_scroller.dart';
 /// Mixin that collects UI information and gives them to UI-agnostic classes
 /// that handle auto-scrolling.
 mixin AutoScrollerMixin<T extends StatefulWidget> on State<T> {
+  /// The duration of the auto-scroll animation from the current position
+  /// to the edge of the scroll view.
+  static const autoScrollDuration = Duration(seconds: 3);
+
   /// Information about the direction and duration of the scroll.
   @visibleForTesting
   AutoScroll autoScroll = AutoScroll.stopped();
-
-  late final double _widgetHeight;
-  late final double _widgetWidth;
 
   /// The height of the auto-scroll hotspot.
   ///
   /// Used to check whether an offset is in hotspot's bounds.
   double get autoScrollHotspotHeight;
+
+  /// The scroll direction of the grid's scroll-view.
+  ///
+  /// Used to determine the axis along which the auto-scroll hotspots are
+  /// placed.
+  Axis get scrollDirection;
 
   /// The controller of the grid's scroll-view.
   ///
@@ -33,21 +40,11 @@ mixin AutoScrollerMixin<T extends StatefulWidget> on State<T> {
   /// https://github.com/hcbpassos/drag_select_grid_view/issues/2
   void handleScroll();
 
-  /// Stores the size of the widget.
-  ///
-  /// Such information is used to check whether an offset is in hotspot's
-  /// bounds.
-  ///
-  /// By doing this once, we are assuming the widget will never change it's size
-  /// without calling this method again.
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback(
       (callback) {
-        final widgetSize = context.size!;
-        _widgetHeight = widgetSize.height;
-        _widgetWidth = widgetSize.width;
         if (scrollController.hasClients) {
           scrollController.position.addListener(handleScroll);
         }
@@ -63,48 +60,51 @@ mixin AutoScrollerMixin<T extends StatefulWidget> on State<T> {
     super.dispose();
   }
 
-  /// Triggers the auto-scroll.
+  /// Triggers the auto-scroll based on the current [autoScroll] state.
   ///
-  /// This method is going to get called right after calling
-  /// [startAutoScrollingForward] or [startAutoScrollingBackward], so it'll take
-  /// the updated [autoScroll] and, depending on the information it holds, start
-  /// or stop auto-scrolling.
-  @override
-  @mustCallSuper
-  Widget build(BuildContext context) {
+  /// Must be called at the start of the subclass's [build] method, since
+  /// the auto-scroll animation may be interrupted by rebuilds caused by
+  /// selection changes during scrolling.
+  @protected
+  void triggerAutoScrollIfNeeded() {
     final scroller = AutoScroller(autoScroll, scrollController);
     if (scroller.mustScroll) scroller.scroll();
-    return Container();
   }
 
-  /// Returns whether the [localPosition] is in upper-hotspot's bounds.
-  bool isInsideUpperAutoScrollHotspot(
-    Offset localPosition, {
-    bool checkIfInsideWidget = true,
-  }) =>
-      checkIfInsideWidget
-          ? _isInsideWidget(localPosition)
-          : true && localPosition.dy <= autoScrollHotspotHeight;
+  /// Returns whether the [localPosition] is in start-hotspot's bounds.
+  ///
+  /// For vertical scrolling, this is the top hotspot.
+  /// For horizontal scrolling, this is the left hotspot.
+  bool isInsideStartAutoScrollHotspot(Offset localPosition) {
+    return switch (scrollDirection) {
+      Axis.vertical => localPosition.dy <= autoScrollHotspotHeight,
+      Axis.horizontal => localPosition.dx <= autoScrollHotspotHeight,
+    };
+  }
 
-  /// Returns whether the [localPosition] is in lower-hotspot's bounds.
-  bool isInsideLowerAutoScrollHotspot(
-    Offset localPosition, {
-    bool checkIfInsideWidget = true,
-  }) =>
-      checkIfInsideWidget
-          ? _isInsideWidget(localPosition)
-          : true &&
-              localPosition.dy > (_widgetHeight - autoScrollHotspotHeight);
+  /// Returns whether the [localPosition] is in end-hotspot's bounds.
+  ///
+  /// For vertical scrolling, this is the bottom hotspot.
+  /// For horizontal scrolling, this is the right hotspot.
+  bool isInsideEndAutoScrollHotspot(Offset localPosition) {
+    final widgetSize = context.size;
+    if (widgetSize == null) return false;
+    return switch (scrollDirection) {
+      Axis.vertical =>
+        localPosition.dy > (widgetSize.height - autoScrollHotspotHeight),
+      Axis.horizontal =>
+        localPosition.dx > (widgetSize.width - autoScrollHotspotHeight),
+    };
+  }
 
   /// Scrolls forward indefinitely.
   ///
   /// Nothing is done if forward auto-scroll is already being performed.
-  void startAutoScrollingForward([double speed = 1]) {
+  void startAutoScrollingForward() {
     _updateAutoScrollIfDifferent(
       AutoScroll(
         direction: AutoScrollDirection.forward,
-        duration: const Duration(seconds: 3),
-        speed: speed,
+        duration: autoScrollDuration,
       ),
     );
   }
@@ -112,12 +112,11 @@ mixin AutoScrollerMixin<T extends StatefulWidget> on State<T> {
   /// Scrolls backward indefinitely.
   ///
   /// Nothing is done if backward auto-scroll is already being performed.
-  void startAutoScrollingBackward([double speed = 1]) {
+  void startAutoScrollingBackward() {
     _updateAutoScrollIfDifferent(
       AutoScroll(
         direction: AutoScrollDirection.backward,
-        duration: const Duration(seconds: 3),
-        speed: speed,
+        duration: autoScrollDuration,
       ),
     );
   }
@@ -132,12 +131,6 @@ mixin AutoScrollerMixin<T extends StatefulWidget> on State<T> {
       );
     }
   }
-
-  bool _isInsideWidget(Offset localPosition) =>
-      (localPosition.dy >= 0) &&
-      (_widgetHeight - localPosition.dy >= 0) &&
-      (localPosition.dx >= 0) &&
-      (_widgetWidth - localPosition.dx >= 0);
 
   void _updateAutoScrollIfDifferent(AutoScroll newAutoScroll) {
     if (newAutoScroll != autoScroll) {

@@ -1,3 +1,59 @@
+## Unreleased
+
+* Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).
+* Fix the `gridController` docs, which said the grid disposes the controller when it's removed: it only stops listening to it, and the app that created the controller disposes it ([#89](https://github.com/hcbpassos/drag_select_grid_view/issues/89)).
+
+## [0.7.8] - 20/12/2026
+
+* Fix the back button throwing, and not popping the route, after the grid is removed from the tree while items are selected ([#72](https://github.com/hcbpassos/drag_select_grid_view/issues/72)).
+* Declare Flutter 3.24 (Dart 3.5) as the minimum version: since 0.7.0 the package passes `hitTestBehavior` to `GridView.builder`, which older Flutter doesn't have, so 0.7.0 to 0.7.7 don't compile there. On Flutter older than 3.24, use 0.6.2 ([#58](https://github.com/hcbpassos/drag_select_grid_view/issues/58)).
+* Fix the `DragSelectGridView` constructor docs, which still described `unselectOnWillPop` (removed in 0.5.0): they now say how a back press clears the selection ([#73](https://github.com/hcbpassos/drag_select_grid_view/issues/73)).
+* Fix the grid ignoring a new `gridController` passed when it's rebuilt: it kept following the old controller, and stayed subscribed to it after being removed ([#81](https://github.com/hcbpassos/drag_select_grid_view/issues/81)).
+* Fix the grid auto-scrolling on, with nothing being selected, after the drag is ended by setting the selection through the `gridController` (for example, to limit how many items can be selected) or by a back press, while the finger is still in an auto-scroll hotspot ([#82](https://github.com/hcbpassos/drag_select_grid_view/issues/82)).
+
+## [0.7.7] - 27/08/2026
+
+* Silence `cacheExtent` deprecation warnings introduced by Flutter 3.41, restoring the full pub.dev static analysis score. No functional changes.
+
+## [0.7.6] - 16/02/2026
+
+* Fix back button popping the route instead of cancelling selection when the grid is created with a non-empty controller ([#34](https://github.com/hcbpassos/drag_select_grid_view/pull/34)).
+* Fix grid not updating when selection is changed programmatically via controller ([#34](https://github.com/hcbpassos/drag_select_grid_view/pull/34)).
+
+## [0.7.5] - 16/02/2026
+
+* Fix auto-scroll stopping when dragging beyond the grid's area ([#5](https://github.com/hcbpassos/drag_select_grid_view/issues/5)).
+* Fix drag selection not reaching first items when pointer is above the grid.
+
+## [0.7.4] - 16/02/2026
+
+* Support `ScrollView.scrollDirection` with axis-aware auto-scroll hotspots ([#4](https://github.com/hcbpassos/drag_select_grid_view/issues/4)).
+
+## [0.7.3] - 16/02/2026
+
+* Select last item when dragging to trailing empty space in partial last row ([#1](https://github.com/hcbpassos/drag_select_grid_view/issues/1)).
+
+## [0.7.2] - 16/02/2026
+
+* Fix memory leak when no `ScrollController` is provided.
+* Fix auto-scroll hotspot bounds going stale on widget resize.
+* Add null safety check for `findRenderObject()`.
+* Improve auto-scroll architecture (post-frame callback instead of build side effect).
+* Remove incorrect `@immutable` annotation from `AutoScroll`.
+* Improve element lookup performance during gestures.
+
+## [0.7.1] - 16/02/2026
+
+* Fix README images not displaying on pub.dev.
+
+## [0.7.0] - 16/02/2026
+
+* **Breaking change**. Drop support for Dart < 3.0.0.
+* Bump dependencies (`collection` ^1.18.0, `flutter_lints` ^6.0.0).
+* Adopt Dart 3 language features (super parameters, remove unnecessary library directive).
+* Add pub.dev topics for discoverability.
+* Forward missing `GridView.builder` parameters: `findChildIndexCallback` and `hitTestBehavior`.
+
 ## [0.6.2] - 29/08/2023
 
 * Bump Dart SDK constraints.

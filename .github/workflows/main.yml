@@ -1,14 +1,64 @@
 name: CI
-on: push
+on:
+  push:
+    branches: [master]
+  pull_request:
+
 jobs:
-  test:
+  analyze:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     - uses: subosito/flutter-action@v2
       with:
         channel: stable
+        cache: true
+    - name: Get dependencies
+      run: flutter pub get
+    - name: Check formatting
+      run: dart format --set-exit-if-changed .
+    - name: Analyze
+      run: flutter analyze
+    - name: Get the example's dependencies
+      run: flutter pub get
+      working-directory: example
+    - name: Analyze the example
+      run: flutter analyze
+      working-directory: example
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
     - name: Get dependencies
       run: flutter pub get
     - name: Run tests
       run: flutter test
+
+  toolchains-test:
+    # The agents' toolchains script (.sprinkler/toolchains.sh) against stubs: no download, no Flutter, no root.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Test the toolchains script
+      run: bash .sprinkler/toolchains-test.sh
+
+  publish-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        cache: true
+    - name: Get dependencies
+      run: flutter pub get
+    - name: Verify example dependencies
+      run: flutter pub get
+      working-directory: example
+    - name: Dry-run publish
+      run: flutter pub publish --dry-run

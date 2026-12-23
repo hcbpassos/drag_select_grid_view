@@ -1,20 +1,34 @@
 name: drag_select_grid_view
 description: Grid that supports both dragging and tapping to select its items.
-version: 0.6.2
+version: 0.7.8
 homepage: https://github.com/hcbpassos/drag_select_grid_view
 issue_tracker: https://github.com/hcbpassos/drag_select_grid_view/issues
+topics:
+  - grid
+  - selection
+  - drag
+  - widget
 
 environment:
-  sdk: '>=2.12.0 <4.0.0'
+  # Flutter 3.24 is the oldest that builds lib/: it passes hitTestBehavior to GridView.builder, new in 3.24.
+  # https://github.com/hcbpassos/drag_select_grid_view/issues/68
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
 
 dependencies:
   flutter:
     sdk: flutter
 
-  collection: ^1.15.0
+  # Flutter pins collection; 1.18.0 is the version Flutter 3.24, the oldest supported, ships.
+  collection: ^1.18.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
-  flutter_lints: ^2.0.1
+  # Needs Dart 3.8 or later, but only to work on the package: dev dependencies don't reach its users.
+  flutter_lints: ^6.0.0
+
+  # Material for the tests (MaterialApp), out of the framework since Flutter 3.47. Needs Flutter 3.47 or later, but
+  # only to work on the package: lib/ doesn't use Material, and dev dependencies don't reach its users.
+  material_ui: ^1.14.0

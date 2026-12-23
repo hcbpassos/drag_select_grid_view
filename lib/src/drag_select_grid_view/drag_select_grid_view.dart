@@ -47,8 +47,13 @@ typedef SelectableWidgetBuilder = Widget Function(
 /// creates two imaginary zones that, if reached by the pointer while dragging,
 /// triggers the auto-scroll.
 ///
-/// The first zone is at the top, and triggers backward auto-scrolling.
-/// The second is at the bottom, and triggers forward auto-scrolling.
+/// For vertical scrolling, the first zone is at the top, and triggers backward
+/// auto-scrolling. The second is at the bottom, and triggers forward
+/// auto-scrolling.
+///
+/// For horizontal scrolling, the first zone is at the left, and triggers
+/// backward auto-scrolling. The second is at the right, and triggers forward
+/// auto-scrolling.
 class DragSelectGridView extends StatefulWidget {
   /// Default height of the hotspot that enables auto-scroll.
   static const defaultAutoScrollHotspotHeight = 64.0;
@@ -63,8 +68,9 @@ class DragSelectGridView extends StatefulWidget {
   /// UI to indicate whether there are selected items and how many are selected,
   /// besides allowing to directly update the selected items.
   ///
-  /// By leaving [unselectOnWillPop] false, the items won't get unselected when
-  /// the user tries to pop the route.
+  /// While items are selected, a back press (or [Navigator.maybePop]) clears
+  /// the selection instead of popping the route. Whether the app bar shows a
+  /// back button for this is controlled by [impliesAppBarDismissal].
   ///
   /// The [itemBuilder] must be used to create widgets based on the index and
   /// whether they are selected or not.
@@ -72,11 +78,12 @@ class DragSelectGridView extends StatefulWidget {
   /// For information about the clause of the other parameters, refer to
   /// [GridView.builder].
   DragSelectGridView({
-    Key? key,
+    super.key,
     double? autoScrollHotspotHeight,
     ScrollController? scrollController,
     this.gridController,
     this.triggerSelectionOnTap = false,
+    this.scrollDirection = Axis.vertical,
     this.reverse = false,
     this.primary,
     this.physics,
@@ -85,6 +92,7 @@ class DragSelectGridView extends StatefulWidget {
     required this.gridDelegate,
     required this.itemBuilder,
     this.itemCount,
+    this.findChildIndexCallback,
     this.addAutomaticKeepAlives = true,
     this.addRepaintBoundaries = true,
     this.addSemanticIndexes = true,
@@ -94,27 +102,30 @@ class DragSelectGridView extends StatefulWidget {
     this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
     this.restorationId,
     this.clipBehavior = Clip.hardEdge,
+    this.hitTestBehavior = HitTestBehavior.opaque,
     this.impliesAppBarDismissal = true,
-    this.scrollSpeedCallback,
-    this.checkIfInsideWidget = true,
   })  : autoScrollHotspotHeight =
             autoScrollHotspotHeight ?? defaultAutoScrollHotspotHeight,
         scrollController = scrollController ?? ScrollController(),
-        super(key: key);
+        _ownsScrollController = scrollController == null;
 
-  /// The height of the hotspot that enables auto-scroll.
+  /// The extent of the hotspot that enables auto-scroll, measured along the
+  /// scroll axis.
   ///
-  /// This value is used for both top and bottom hotspots. The width is going to
-  /// match the width of the widget.
+  /// For vertical scrolling, this is the height of the top and bottom hotspots.
+  /// For horizontal scrolling, this is the width of the left and right hotspots.
   ///
   /// Defaults to [defaultAutoScrollHotspotHeight].
   final double autoScrollHotspotHeight;
 
-  /// scroll speed callback
-  final double Function()? scrollSpeedCallback;
-
+  /// {@macro flutter.widgets.scroll_view.controller}
+  ///
   /// Refer to [ScrollView.controller].
   final ScrollController scrollController;
+
+  /// Whether the [scrollController] was created internally and should be
+  /// disposed when the widget is removed from the tree.
+  final bool _ownsScrollController;
 
   /// Controller of the grid.
   ///
@@ -123,9 +134,14 @@ class DragSelectGridView extends StatefulWidget {
   ///
   /// Also allows to directly update the selected items.
   ///
-  /// This controller may not be used after [DragSelectGridViewState] disposes,
-  /// since [DragSelectGridViewController.dispose] will get called and the
-  /// listeners are going to be cleaned up.
+  /// If the grid is rebuilt with a different controller, it takes the new
+  /// controller's selection and stops listening to the old one.
+  ///
+  /// When the grid is removed from the tree, it stops listening to this
+  /// controller but doesn't dispose it: the controller stays usable, for
+  /// example by another grid. Whoever created the controller owns it, and
+  /// should call [DragSelectGridViewController.dispose] once it's no longer
+  /// needed.
   final DragSelectGridViewController? gridController;
 
   /// Whether should start selection by tapping instead of long-pressing.
@@ -133,18 +149,28 @@ class DragSelectGridView extends StatefulWidget {
   /// Defaults to false.
   final bool triggerSelectionOnTap;
 
-  /// should check if gesture detection is inside widget
-  final bool checkIfInsideWidget;
+  /// {@macro flutter.widgets.scroll_view.scrollDirection}
+  ///
+  /// Refer to [ScrollView.scrollDirection].
+  final Axis scrollDirection;
 
+  /// {@macro flutter.widgets.scroll_view.reverse}
+  ///
   /// Refer to [ScrollView.reverse].
   final bool reverse;
 
+  /// {@macro flutter.widgets.scroll_view.primary}
+  ///
   /// Refer to [ScrollView.primary].
   final bool? primary;
 
+  /// {@macro flutter.widgets.scroll_view.physics}
+  ///
   /// Refer to [ScrollView.physics].
   final ScrollPhysics? physics;
 
+  /// {@macro flutter.widgets.scroll_view.shrinkWrap}
+  ///
   /// Refer to [ScrollView.shrinkWrap].
   final bool shrinkWrap;
 
@@ -165,32 +191,58 @@ class DragSelectGridView extends StatefulWidget {
   /// Refer to [SliverChildBuilderDelegate.childCount].
   final int? itemCount;
 
+  /// {@macro flutter.widgets.SliverChildBuilderDelegate.findChildIndexCallback}
+  ///
+  /// Refer to [SliverChildBuilderDelegate.findChildIndexCallback].
+  final ChildIndexGetter? findChildIndexCallback;
+
+  /// {@macro flutter.widgets.SliverChildBuilderDelegate.addAutomaticKeepAlives}
+  ///
   /// Refer to [SliverChildBuilderDelegate.addAutomaticKeepAlives].
   final bool addAutomaticKeepAlives;
 
+  /// {@macro flutter.widgets.SliverChildBuilderDelegate.addRepaintBoundaries}
+  ///
   /// Refer to [SliverChildBuilderDelegate.addRepaintBoundaries].
   final bool addRepaintBoundaries;
 
+  /// {@macro flutter.widgets.SliverChildBuilderDelegate.addSemanticIndexes}
+  ///
   /// Refer to [SliverChildBuilderDelegate.addSemanticIndexes].
   final bool addSemanticIndexes;
 
-  /// Refer to [ScrollView.cacheExtent].
+  /// {@macro flutter.rendering.RenderViewportBase.cacheExtent}
+  ///
+  /// Refer to `ScrollView.cacheExtent`.
   final double? cacheExtent;
 
   /// Refer to [ScrollView.semanticChildCount].
   final int? semanticChildCount;
 
+  /// {@macro flutter.widgets.scrollable.dragStartBehavior}
+  ///
   /// Refer to [ScrollView.dragStartBehavior].
   final DragStartBehavior dragStartBehavior;
 
+  /// {@macro flutter.widgets.scroll_view.keyboardDismissBehavior}
+  ///
   /// Refer to [ScrollView.keyboardDismissBehavior].
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
 
+  /// {@macro flutter.widgets.scrollable.restorationId}
+  ///
   /// Refer to [ScrollView.restorationId].
   final String? restorationId;
 
+  /// {@macro flutter.material.Material.clipBehavior}
+  ///
   /// Refer to [ScrollView.clipBehavior].
   final Clip clipBehavior;
+
+  /// {@macro flutter.widgets.scrollable.hitTestBehavior}
+  ///
+  /// Refer to [ScrollView.hitTestBehavior].
+  final HitTestBehavior hitTestBehavior;
 
   /// Refer to [LocalHistoryEntry.impliesAppBarDismissal].
   final bool impliesAppBarDismissal;
@@ -209,6 +261,10 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   LongPressMoveUpdateDetails? _lastMoveUpdateDetails;
   LocalHistoryEntry? _historyEntry;
 
+  /// The route [_historyEntry] was added to, kept so that [dispose] can remove
+  /// it: [ModalRoute.of] can't be called there.
+  ModalRoute<Object?>? _historyRoute;
+
   DragSelectGridViewController? get _gridController => widget.gridController;
 
   /// Indexes selected by dragging or tapping.
@@ -226,6 +282,9 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   double get autoScrollHotspotHeight => widget.autoScrollHotspotHeight;
 
   @override
+  Axis get scrollDirection => widget.scrollDirection;
+
+  @override
   ScrollController get scrollController => widget.scrollController;
 
   @override
@@ -237,22 +296,40 @@ class DragSelectGridViewState extends State<DragSelectGridView>
   @override
   void initState() {
     super.initState();
-    final controller = _gridController;
-    if (controller != null) {
-      controller.addListener(_onSelectionChanged);
-      _selectionManager.selectedIndexes = controller.value.selectedIndexes;
+    _gridController?.addListener(_onSelectionChanged);
+  }
+
+  @override
+  void didUpdateWidget(DragSelectGridView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.gridController != widget.gridController) {
+      oldWidget.gridController?.removeListener(_onSelectionChanged);
+      _gridController?.addListener(_onSelectionChanged);
+      _onSelectionChanged();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onSelectionChanged();
   }
 
   @override
   void dispose() {
     _gridController?.removeListener(_onSelectionChanged);
+    _removeLocalHistoryEntryOnDispose();
+    if (widget._ownsScrollController) {
+      scrollController.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      triggerAutoScrollIfNeeded();
+    });
     return GestureDetector(
       onTapUp: _handleTapUp,
       onLongPressStart: _handleLongPressStart,
@@ -263,6 +340,7 @@ class DragSelectGridViewState extends State<DragSelectGridView>
         ignoring: isDragging,
         child: GridView.builder(
           controller: widget.scrollController,
+          scrollDirection: widget.scrollDirection,
           reverse: widget.reverse,
           primary: widget.primary,
           physics: widget.physics,
@@ -270,15 +348,20 @@ class DragSelectGridViewState extends State<DragSelectGridView>
           padding: widget.padding,
           gridDelegate: widget.gridDelegate,
           itemCount: widget.itemCount,
+          findChildIndexCallback: widget.findChildIndexCallback,
           addAutomaticKeepAlives: widget.addAutomaticKeepAlives,
           addRepaintBoundaries: widget.addRepaintBoundaries,
           addSemanticIndexes: widget.addSemanticIndexes,
+          // Deprecated since Flutter 3.41 in favour of `scrollCacheExtent`,
+          // which older Flutter versions the package supports don't have.
+          // ignore: deprecated_member_use
           cacheExtent: widget.cacheExtent,
           semanticChildCount: widget.semanticChildCount,
           dragStartBehavior: widget.dragStartBehavior,
           keyboardDismissBehavior: widget.keyboardDismissBehavior,
           restorationId: widget.restorationId,
           clipBehavior: widget.clipBehavior,
+          hitTestBehavior: widget.hitTestBehavior,
           itemBuilder: (context, index) {
             return IgnorePointer(
               ignoring: isSelecting || widget.triggerSelectionOnTap,
@@ -304,7 +387,11 @@ class DragSelectGridViewState extends State<DragSelectGridView>
     if (controller != null) {
       final controllerSelectedIndexes = controller.value.selectedIndexes;
       if (!setEquals(controllerSelectedIndexes, selectedIndexes)) {
-        _selectionManager.selectedIndexes = controllerSelectedIndexes;
+        setState(() =>
+            _selectionManager.selectedIndexes = controllerSelectedIndexes);
+        // Setting the selection ends any drag, so nothing keeps the
+        // auto-scroll going.
+        stopScrolling();
         _updateLocalHistory();
       }
     }
@@ -336,30 +423,31 @@ class DragSelectGridViewState extends State<DragSelectGridView>
     if (!isDragging) return;
 
     _lastMoveUpdateDetails = details;
-    final dragIndex = _findIndexOfSelectable(details.localPosition);
+    var dragIndex = _findIndexOfSelectable(details.localPosition);
+
+    if (dragIndex == -1) {
+      dragIndex = _findIndexOfSelectableInEmptySpace(details.localPosition);
+    }
 
     if ((dragIndex != -1) && (dragIndex != _selectionManager.dragEndIndex)) {
       setState(() => _selectionManager.updateDrag(dragIndex));
       _notifySelectionChange();
+      // A listener of the grid-controller may have set the selection, which
+      // ends the drag: don't start auto-scrolling for it.
+      if (!isDragging) return;
     }
 
-    if (isInsideUpperAutoScrollHotspot(
-      details.localPosition,
-      checkIfInsideWidget: widget.checkIfInsideWidget,
-    )) {
+    if (isInsideStartAutoScrollHotspot(details.localPosition)) {
       if (widget.reverse) {
-        startAutoScrollingForward(widget.scrollSpeedCallback?.call() ?? 1);
+        startAutoScrollingForward();
       } else {
-        startAutoScrollingBackward(widget.scrollSpeedCallback?.call() ?? 1);
+        startAutoScrollingBackward();
       }
-    } else if (isInsideLowerAutoScrollHotspot(
-      details.localPosition,
-      checkIfInsideWidget: widget.checkIfInsideWidget,
-    )) {
+    } else if (isInsideEndAutoScrollHotspot(details.localPosition)) {
       if (widget.reverse) {
-        startAutoScrollingBackward(widget.scrollSpeedCallback?.call() ?? 1);
+        startAutoScrollingBackward();
       } else {
-        startAutoScrollingForward(widget.scrollSpeedCallback?.call() ?? 1);
+        startAutoScrollingForward();
       }
     } else {
       stopScrolling();
@@ -380,32 +468,50 @@ class DragSelectGridViewState extends State<DragSelectGridView>
         final entry = LocalHistoryEntry(
           impliesAppBarDismissal: widget.impliesAppBarDismissal,
           onRemove: () {
-            if (!mounted) return;
+            // Removed by [_removeLocalHistoryEntryOnDispose]: the state is
+            // going away, so there's no selection left to clear.
+            if (_historyEntry == null) return;
             setState(_selectionManager.clear);
+            stopScrolling();
             _notifySelectionChange();
             _historyEntry = null;
+            _historyRoute = null;
           },
         );
         route.addLocalHistoryEntry(entry);
         _historyEntry = entry;
+        _historyRoute = route;
       }
     } else {
       final entry = _historyEntry;
       if (entry != null) {
         route.removeLocalHistoryEntry(entry);
         _historyEntry = null;
+        _historyRoute = null;
       }
     }
   }
 
+  /// Removes [_historyEntry] from its route, so that the next back press pops
+  /// the route instead of reaching this disposed state.
+  void _removeLocalHistoryEntryOnDispose() {
+    final entry = _historyEntry;
+    final route = _historyRoute;
+    _historyEntry = null;
+    _historyRoute = null;
+    if (entry != null) route?.removeLocalHistoryEntry(entry);
+  }
+
   int _findIndexOfSelectable(Offset offset) {
     final ancestor = context.findRenderObject();
-    var elementFinder = Set.of(_elements).firstWhereOrNull;
+    if (ancestor == null) return -1;
+
+    var elementFinder = _elements.firstWhereOrNull;
 
     // Conceptually, `Set.singleWhere()` is the safer option, however we're
     // avoiding to iterate over the whole `Set` to improve the performance.
     assert(() {
-      elementFinder = Set.of(_elements).singleWhereOrNull;
+      elementFinder = _elements.singleWhereOrNull;
       return true;
     }());
 
@@ -416,7 +522,103 @@ class DragSelectGridViewState extends State<DragSelectGridView>
     return (element == null) ? -1 : element.widget.index;
   }
 
+  /// Finds the nearest item index when the drag position is outside all items.
+  ///
+  /// Returns -1 if the offset is not in any empty space around the items.
+  int _findIndexOfSelectableInEmptySpace(Offset offset) {
+    final ancestor = context.findRenderObject();
+    if (ancestor == null || _elements.isEmpty) return -1;
+
+    final mainAxis = getAxisDirectionFromAxisReverseAndDirectionality(
+      context,
+      widget.scrollDirection,
+      widget.reverse,
+    );
+    final crossAxis = switch (widget.scrollDirection) {
+      Axis.vertical => textDirectionToAxisDirection(Directionality.of(context)),
+      Axis.horizontal => AxisDirection.down,
+    };
+
+    return _findLastIndexPastItems(ancestor, offset, mainAxis, crossAxis) ??
+        _findFirstIndexBeforeItems(ancestor, offset, mainAxis) ??
+        -1;
+  }
+
+  /// Returns the last item's index if [offset] is past or beside it,
+  /// or `null` otherwise.
+  ///
+  /// Handles trailing empty space in a partial last row (or column) and
+  /// offsets that are entirely past all items, along the grid's [mainAxis]
+  /// and [crossAxis], the directions in which the items are laid out.
+  int? _findLastIndexPastItems(
+    RenderObject ancestor,
+    Offset offset,
+    AxisDirection mainAxis,
+    AxisDirection crossAxis,
+  ) {
+    final lastElement = _elements.reduce(
+      (a, b) => a.widget.index > b.widget.index ? a : b,
+    );
+
+    final lastRect = _elementRect(lastElement, ancestor);
+    final main = _spanAlong(mainAxis, lastRect);
+    final cross = _spanAlong(crossAxis, lastRect);
+
+    final mainPosition = _positionAlong(mainAxis, offset);
+    final isInLastLine = mainPosition >= main.start && mainPosition < main.end;
+    final isPastLastItemInLine = _positionAlong(crossAxis, offset) >= cross.end;
+    final isPastAllItems = mainPosition >= main.end;
+
+    if ((isInLastLine && isPastLastItemInLine) || isPastAllItems) {
+      return lastElement.widget.index;
+    }
+
+    return null;
+  }
+
+  /// Returns the first item's index if [offset] is before all items along the
+  /// grid's [mainAxis], or `null` otherwise.
+  int? _findFirstIndexBeforeItems(
+    RenderObject ancestor,
+    Offset offset,
+    AxisDirection mainAxis,
+  ) {
+    final firstElement = _elements.reduce(
+      (a, b) => a.widget.index < b.widget.index ? a : b,
+    );
+
+    final firstRect = _elementRect(firstElement, ancestor);
+    final isBeforeAllItems = _positionAlong(mainAxis, offset) <
+        _spanAlong(mainAxis, firstRect).start;
+
+    return isBeforeAllItems ? firstElement.widget.index : null;
+  }
+
+  Rect _elementRect(SelectableElement element, RenderObject ancestor) {
+    final box = element.renderObject as RenderBox;
+    return box.localToGlobal(Offset.zero, ancestor: ancestor) & box.size;
+  }
+
   void _notifySelectionChange() {
     _gridController?.value = Selection(_selectionManager.selectedIndexes);
   }
+}
+
+/// The position of [offset] along [direction]: it grows as [offset] moves
+/// towards [direction].
+double _positionAlong(AxisDirection direction, Offset offset) {
+  return switch (direction) {
+    AxisDirection.down => offset.dy,
+    AxisDirection.up => -offset.dy,
+    AxisDirection.right => offset.dx,
+    AxisDirection.left => -offset.dx,
+  };
+}
+
+/// Where [rect] starts and ends along [direction], as positions given by
+/// [_positionAlong].
+({double start, double end}) _spanAlong(AxisDirection direction, Rect rect) {
+  final a = _positionAlong(direction, rect.topLeft);
+  final b = _positionAlong(direction, rect.bottomRight);
+  return (start: a < b ? a : b, end: a < b ? b : a);
 }

@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import 'auto_scroller.dart';
 
 /// Possible directions of auto-scroll.
@@ -20,14 +18,12 @@ enum AutoScrollDirection {
 
 /// Helper class that holds information created and used by [AutoScroller].
 ///
-/// Since this class has the mutable field [stopEvent], which also overrides
-/// operator [==] and [hashCode], you should not use it inside collections. See:
+/// This class is intentionally mutable due to the [stopEvent] consume pattern.
+/// It should not be used inside collections. See:
 /// https://dart.dev/guides/language/effective-dart/design#avoid-defining-custom-equality-for-mutable-classes
-@immutable
 class AutoScroll {
   /// Creates a new [AutoScroll].
   AutoScroll({
-    this.speed = 1,
     required AutoScrollDirection this.direction,
     required Duration this.duration,
   })  : assert(duration != Duration.zero),
@@ -45,15 +41,11 @@ class AutoScroll {
   /// consumed, assuming that you don't want [AutoScroller] to make a
   /// stop-scrolling-animation.
   AutoScroll.stopped({this.direction})
-      : speed = 0,
-        isScrolling = false,
+      : isScrolling = false,
         duration = null,
         stopEvent = direction == null
             ? StopAutoScrollEvent.consumed()
             : StopAutoScrollEvent();
-
-  /// scroll speed
-  final double speed;
 
   /// Whether it is auto-scrolling or not.
   final bool isScrolling;
@@ -83,7 +75,6 @@ class AutoScroll {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AutoScroll &&
-          speed == other.speed &&
           runtimeType == other.runtimeType &&
           isScrolling == other.isScrolling &&
           stopEvent == other.stopEvent &&
@@ -137,7 +128,6 @@ class StopAutoScrollEvent {
   String toString() => 'StopAutoScrollEvent{_isConsumed: $_isConsumed}';
 
   @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is StopAutoScrollEvent &&
@@ -145,6 +135,5 @@ class StopAutoScrollEvent {
           _isConsumed == other._isConsumed;
 
   @override
-  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => _isConsumed.hashCode;
 }

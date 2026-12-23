@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 
 import 'selectable_item.dart';
@@ -11,21 +11,22 @@ void main() {
   );
   runApp(
     MaterialApp(
-      home: MyApp(),
+      home: const MyApp(),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        primaryColor: Colors.white,
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         scaffoldBackgroundColor: Colors.white,
         appBarTheme: const AppBarTheme(elevation: 2),
-        colorScheme: ColorScheme.fromSwatch().copyWith(secondary: Colors.white),
       ),
     ),
   );
 }
 
 class MyApp extends StatefulWidget {
+  const MyApp({super.key});
+
   @override
-  _MyAppState createState() => _MyAppState();
+  State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {

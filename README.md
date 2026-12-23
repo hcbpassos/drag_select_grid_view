@@ -6,7 +6,7 @@
   
 A grid that supports both dragging and tapping to select its items.  
 
-![Selecting](media/selecting.gif)
+![Selecting](https://raw.githubusercontent.com/hcbpassos/drag_select_grid_view/master/media/selecting.gif)
   
 ## Basic usage  
   
@@ -18,8 +18,10 @@ Check this example:
 
 ```dart
 class MyApp extends StatefulWidget {
+  const MyApp({super.key});
+
   @override
-  _MyAppState createState() => _MyAppState();
+  State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
@@ -52,7 +54,7 @@ class _MyAppState extends State<MyApp> {
             selected: selected,
           );
         },
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 80,
         ),
       ),
@@ -77,14 +79,28 @@ You can use the setter `DragSelectGridViewController.value` to directly change t
 
 It allows this sort of interaction:
 
-![Directly changing selection](media/directly-changing-selection.gif)
+![Directly changing selection](https://raw.githubusercontent.com/hcbpassos/drag_select_grid_view/master/media/directly-changing-selection.gif)
 
 You can check the code [here](https://github.com/hcbpassos/drag_select_grid_view/blob/master/example/lib/example_with_fab.dart).
 
-There are some other minor settings you can do to make `DragSelectGridView` fit your needs, like `DragSelectGridView.autoScrollHotspotHeight` and `DragSelectGridView.unselectOnWillPop`. Those features are well documented, so I'll let you take your discovery time.
+There are some other minor settings you can do to make `DragSelectGridView` fit your needs, like `DragSelectGridView.autoScrollHotspotHeight`. Those features are well documented, so I'll let you take your discovery time.
 
 Hopefully, this is everything you need to know to use this library. 
   
+## Compatibility
+
+Tested on Flutter 3.50.3 (Dart 3.14.3), the latest stable release as of December 2026; CI runs on the latest stable release. Flutter 3.24 (Dart 3.5) is the oldest version the package supports.
+
+## Running the example
+
+The example needs Flutter 3.47 or later (it uses the `material_ui` package); the package itself doesn't.
+
+```bash
+cd example
+flutter create .
+flutter run
+```
+
 ## Thanks ❤️  
   
 Once upon a time I asked at [Flutter Study Group](https://flutterstudygroup.com/) how to implement a specific feature that I intended to add to this library. [Simon Lightfoot](https://github.com/slightfoot) offered to help me and effortlessly implemented what eventually became part of this library ([check this gist](https://gist.github.com/slightfoot/a002dd1e031f5f012f810c6d5da14a11)). A big thanks to him.  

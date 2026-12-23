@@ -133,7 +133,6 @@ class AutoScroller {
       curve: Curves.linear,
       duration: calculateScrollDurationWithUniformScrollSpeed(
         targetPositionOfTheAutoScroll,
-        autoScroll.speed,
       ),
     );
   }
@@ -154,14 +153,11 @@ class AutoScroller {
   @visibleForTesting
   Duration calculateScrollDurationWithUniformScrollSpeed(
     double targetPosition,
-    double speed,
   ) {
     final amountToBeScrolled = (targetPosition - currentPosition!).abs();
 
-    final scrollDurationInMs = (amountToBeScrolled *
-            scrollDurationPerPixelInMs /
-            (speed.isFinite ? speed : 1))
-        .toInt();
+    final scrollDurationInMs =
+        (amountToBeScrolled * scrollDurationPerPixelInMs).toInt();
 
     return Duration(milliseconds: scrollDurationInMs);
   }

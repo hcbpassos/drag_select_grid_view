@@ -18,15 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 
 class SelectionAppBar extends StatelessWidget implements PreferredSizeWidget {
   const SelectionAppBar({
-    Key? key,
+    super.key,
     this.title,
     this.selection = const Selection.empty(),
-  }) : super(key: key);
+  });
 
   final Widget? title;
   final Selection selection;

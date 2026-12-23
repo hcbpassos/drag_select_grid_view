@@ -1,7 +1,4 @@
-import 'dart:async';
-import 'dart:math';
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 
 import 'selectable_item.dart';
@@ -13,20 +10,19 @@ void main() {
       home: const MyApp(),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        primaryColor: Colors.white,
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         scaffoldBackgroundColor: Colors.white,
         appBarTheme: const AppBarTheme(elevation: 2),
-        colorScheme: ColorScheme.fromSwatch().copyWith(secondary: Colors.white),
       ),
     ),
   );
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
 
   @override
-  _MyAppState createState() => _MyAppState();
+  State<MyApp> createState() => _MyAppState();
 }
 
 class _MyAppState extends State<MyApp> {
@@ -44,35 +40,6 @@ class _MyAppState extends State<MyApp> {
     super.dispose();
   }
 
-  int speedIncreaseCount = 1;
-  Timer? _timer;
-
-  setTimer() {
-    if (_timer?.isActive ?? false) _timer?.cancel();
-
-    _timer = Timer(
-      const Duration(milliseconds: 240),
-      () {
-        speedIncreaseCount = 1;
-      },
-    );
-  }
-
-  double calculateSpeed() {
-    speedIncreaseCount++;
-    setTimer();
-
-    if (speedIncreaseCount < 300) {
-      return 1;
-    }
-
-    final value = (0.001 * pow(speedIncreaseCount - 300, 1.2) + 1);
-
-    print("${speedIncreaseCount - 300}, $value");
-
-    return value.clamp(1, 4);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -80,13 +47,10 @@ class _MyAppState extends State<MyApp> {
         selection: controller.value,
         title: const Text('Grid Example'),
       ),
-      floatingActionButton: FloatingActionButton(onPressed: setTimer),
       body: DragSelectGridView(
-        scrollSpeedCallback: calculateSpeed,
         gridController: controller,
-        autoScrollHotspotHeight: 64,
         padding: const EdgeInsets.all(8),
-        itemCount: 500,
+        itemCount: 90,
         itemBuilder: (context, index, selected) {
           return SelectableItem(
             index: index,
