@@ -1,12 +1,15 @@
 ## Unreleased
 
-* Add `DragSelectGridView.enableSelectionModeDrag` (defaults to `false`): once selection mode is active, an immediate drag along the axis perpendicular to `scrollDirection` continues range selection without requiring another long-press ([#41](https://github.com/hcbpassos/drag_select_grid_view/pull/41)).
+* Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).
+* Fix the `gridController` docs, which said the grid disposes the controller when it's removed: it only stops listening to it, and the app that created the controller disposes it ([#89](https://github.com/hcbpassos/drag_select_grid_view/issues/89)).
 
-## [0.7.8] - 18/12/2026
+## [0.7.8] - 20/12/2026
 
 * Fix the back button throwing, and not popping the route, after the grid is removed from the tree while items are selected ([#72](https://github.com/hcbpassos/drag_select_grid_view/issues/72)).
 * Declare Flutter 3.24 (Dart 3.5) as the minimum version: since 0.7.0 the package passes `hitTestBehavior` to `GridView.builder`, which older Flutter doesn't have, so 0.7.0 to 0.7.7 don't compile there. On Flutter older than 3.24, use 0.6.2 ([#58](https://github.com/hcbpassos/drag_select_grid_view/issues/58)).
 * Fix the `DragSelectGridView` constructor docs, which still described `unselectOnWillPop` (removed in 0.5.0): they now say how a back press clears the selection ([#73](https://github.com/hcbpassos/drag_select_grid_view/issues/73)).
+* Fix the grid ignoring a new `gridController` passed when it's rebuilt: it kept following the old controller, and stayed subscribed to it after being removed ([#81](https://github.com/hcbpassos/drag_select_grid_view/issues/81)).
+* Fix the grid auto-scrolling on, with nothing being selected, after the drag is ended by setting the selection through the `gridController` (for example, to limit how many items can be selected) or by a back press, while the finger is still in an auto-scroll hotspot ([#82](https://github.com/hcbpassos/drag_select_grid_view/issues/82)).
 
 ## [0.7.7] - 27/08/2026
 

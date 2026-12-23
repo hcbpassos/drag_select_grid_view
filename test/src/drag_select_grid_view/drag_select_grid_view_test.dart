@@ -25,8 +25,6 @@ void main() {
     Axis? scrollDirection,
     bool? reverse,
     bool? triggerSelectionOnTap,
-    bool? enableSelectionModeDrag,
-    int? itemCount,
   }) {
     return MaterialApp(
       home: Row(
@@ -41,7 +39,7 @@ void main() {
               gridController: gridController,
               scrollDirection: scrollDirection ?? Axis.vertical,
               reverse: reverse ?? false,
-              itemCount: itemCount ?? 12,
+              itemCount: 12,
               itemBuilder: (_, index, __) => Container(
                 key: ValueKey('grid-item-$index'),
               ),
@@ -49,7 +47,6 @@ void main() {
                 crossAxisCount: 4,
               ),
               triggerSelectionOnTap: triggerSelectionOnTap ?? false,
-              enableSelectionModeDrag: enableSelectionModeDrag ?? false,
             ),
           )
         ],
@@ -68,16 +65,12 @@ void main() {
     Axis? scrollDirection,
     bool? reverse,
     bool? triggerSelectionOnTap,
-    bool? enableSelectionModeDrag,
-    int? itemCount,
   }) async {
     final widget = createWidget(
       gridController: gridController,
       scrollDirection: scrollDirection,
       reverse: reverse,
       triggerSelectionOnTap: triggerSelectionOnTap,
-      enableSelectionModeDrag: enableSelectionModeDrag,
-      itemCount: itemCount,
     );
 
     await tester.pumpWidget(widget);
@@ -1153,6 +1146,94 @@ void main() {
       );
     });
 
+    group("Replacing the grid-controller.", () {
+      testWidgets(
+        "Given a grid created with controller A, "
+        "when it's rebuilt with controller B, "
+        "then the grid shows B's selection, "
+        "and follows B's changes.",
+        (tester) async {
+          // Given a grid created with controller A,
+          final controllerA = DragSelectGridViewController(
+            Selection(const {0}),
+          );
+          final controllerB = DragSelectGridViewController(
+            Selection(const {1}),
+          );
+          addTearDown(controllerA.dispose);
+          addTearDown(controllerB.dispose);
+          await setUp(tester, gridController: controllerA);
+          expect(dragSelectState.selectedIndexes, {0});
+
+          // when it's rebuilt with controller B,
+          await tester.pumpWidget(createWidget(gridController: controllerB));
+
+          // then the grid shows B's selection,
+          expect(tester.state(gridFinder), same(dragSelectState));
+          expect(dragSelectState.selectedIndexes, {1});
+
+          // and follows B's changes.
+          controllerB.value = Selection(const {2, 3});
+          await tester.pump();
+          expect(dragSelectState.selectedIndexes, {2, 3});
+        },
+      );
+
+      testWidgets(
+        "Given a grid created with controller A, "
+        "and rebuilt with controller B, "
+        "when the grid is removed, "
+        "then it no longer listens to either controller.",
+        (tester) async {
+          // Given a grid created with controller A,
+          final controllerA = DragSelectGridViewController();
+          final controllerB = DragSelectGridViewController();
+          addTearDown(controllerA.dispose);
+          addTearDown(controllerB.dispose);
+          await setUp(tester, gridController: controllerA);
+
+          // and rebuilt with controller B,
+          await tester.pumpWidget(createWidget(gridController: controllerB));
+
+          // when the grid is removed,
+          await tester.pumpWidget(const SizedBox());
+
+          // then it no longer listens to either controller.
+          // ignore: invalid_use_of_protected_member
+          expect(controllerA.hasListeners, isFalse);
+          // ignore: invalid_use_of_protected_member
+          expect(controllerB.hasListeners, isFalse);
+        },
+      );
+
+      testWidgets(
+        "Given a grid created without a controller, "
+        "when it's rebuilt with a controller that has a selection, "
+        "then the grid shows that selection, "
+        "and the user's taps reach the controller.",
+        (tester) async {
+          // Given a grid created without a controller,
+          final gridController = DragSelectGridViewController(
+            Selection(const {0}),
+          );
+          addTearDown(gridController.dispose);
+          await setUp(tester);
+          expect(dragSelectState.isSelecting, isFalse);
+
+          // when it's rebuilt with a controller that has a selection,
+          await tester.pumpWidget(createWidget(gridController: gridController));
+
+          // then the grid shows that selection,
+          expect(dragSelectState.selectedIndexes, {0});
+
+          // and the user's taps reach the controller.
+          await tester.tap(find.byKey(const ValueKey('grid-item-1')));
+          await tester.pump();
+          expect(gridController.value.selectedIndexes, {0, 1});
+        },
+      );
+    });
+
     group("Local history.", () {
       testWidgets(
         "Given that the grid has an item selected, "
@@ -1447,6 +1528,193 @@ void main() {
         );
       },
       skip: false,
+    );
+  });
+
+  group("Dragging to empty space along the grid's axes.", () {
+    final item0 = find.byKey(const ValueKey('grid-item-0'));
+
+    /// Creates a [DragSelectGridView] with 10 items, 4 per line across the
+    /// main axis, so the last line holds only items 8 and 9.
+    Future<DragSelectGridViewState> setUpGrid(
+      WidgetTester tester, {
+      Axis scrollDirection = Axis.vertical,
+      bool reverse = false,
+      TextDirection textDirection = TextDirection.ltr,
+      double spacing = 0,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: textDirection,
+            child: DragSelectGridView(
+              itemCount: 10,
+              scrollDirection: scrollDirection,
+              reverse: reverse,
+              itemBuilder: (_, index, __) => Container(
+                key: ValueKey('grid-item-$index'),
+              ),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.state(gridFinder);
+    }
+
+    /// Long-presses item 0, drags to [target] and lifts the finger.
+    Future<void> dragFromItem0To(WidgetTester tester, Offset target) async {
+      final gesture = await longPressDown(tester: tester, finder: item0);
+      await tester.pump();
+      await dragDown(
+        tester: tester,
+        previousGesture: gesture,
+        offset: target - tester.getCenter(item0),
+      );
+      await gesture.up();
+      await tester.pump();
+    }
+
+    Rect itemRect(WidgetTester tester, int index) =>
+        tester.getRect(find.byKey(ValueKey('grid-item-$index')));
+
+    testWidgets(
+      "Given a horizontal grid with spacing, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging to the gap between items 2 and 3 in the first column, "
+      ""
+      "then no item past item 2 gets selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          scrollDirection: Axis.horizontal,
+          spacing: 20,
+        );
+
+        final gap = Offset(
+          itemRect(tester, 2).center.dx,
+          (itemRect(tester, 2).bottom + itemRect(tester, 3).top) / 2,
+        );
+        await dragFromItem0To(tester, gap);
+
+        expect(state.isSelecting, isTrue);
+        expect(state.selectedIndexes, contains(0));
+        expect(state.selectedIndexes, everyElement(lessThanOrEqualTo(2)));
+      },
+    );
+
+    testWidgets(
+      "Given a horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging right of the last column, level with the first row, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, scrollDirection: Axis.horizontal);
+
+        final lastItem = itemRect(tester, 9);
+        final target = Offset(
+          lastItem.right + lastItem.width / 2,
+          itemRect(tester, 0).center.dy,
+        );
+        await dragFromItem0To(tester, target);
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging below the last item, in the last column, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, scrollDirection: Axis.horizontal);
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center + Offset(0, lastItem.height),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a right-to-left horizontal grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging left of the last column, level with the first row, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          scrollDirection: Axis.horizontal,
+          textDirection: TextDirection.rtl,
+        );
+
+        final lastItem = itemRect(tester, 9);
+        final target = Offset(
+          lastItem.left - lastItem.width / 2,
+          itemRect(tester, 0).center.dy,
+        );
+        await dragFromItem0To(tester, target);
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a right-to-left vertical grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging to the empty space left of the last item, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(
+          tester,
+          textDirection: TextDirection.rtl,
+        );
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center - Offset(lastItem.width, 0),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
+    );
+
+    testWidgets(
+      "Given a reversed vertical grid, "
+      "and the first item was long-pressed, "
+      ""
+      "when dragging above all items, "
+      ""
+      "then all items get selected.",
+      (tester) async {
+        final state = await setUpGrid(tester, reverse: true);
+
+        final lastItem = itemRect(tester, 9);
+        await dragFromItem0To(
+          tester,
+          lastItem.center - Offset(0, lastItem.height),
+        );
+
+        expect(state.selectedIndexes, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
+      },
     );
   });
 
@@ -1813,252 +2081,160 @@ void main() {
       },
       skip: false,
     );
-  });
 
-  group("Selection-mode drag integration tests.", () {
-    testWidgets(
-      "Given that `enableSelectionModeDrag` is false (the default), "
-      "and selection mode is already active via long-press, "
-      ""
-      "when an immediate horizontal drag starts without another long-press, "
-      ""
-      "then the selection is not extended.",
-      (tester) async {
-        await setUp(tester);
+    group("Drag ended by something other than the finger.", () {
+      late DragSelectGridViewController controller;
+      late ScrollController scrollController;
 
-        expect(dragSelectState.widget.enableSelectionModeDrag, isFalse);
+      /// Creates [controller] and [scrollController], which [beforePump] may
+      /// set up further, pumps a grid long enough to auto-scroll with them,
+      /// then long-presses its first item and drags into the lower hotspot.
+      ///
+      /// Returns the gesture, still down.
+      Future<TestGesture> pumpGridAndDragIntoLowerHotspot(
+        WidgetTester tester, {
+        void Function()? beforePump,
+      }) async {
+        controller = DragSelectGridViewController();
+        scrollController = ScrollController();
+        addTearDown(controller.dispose);
+        addTearDown(scrollController.dispose);
+        beforePump?.call();
 
-        // Given that selection mode is already active via long-press,
-        final pressGesture = await longPressDown(
+        await tester.pumpWidget(
+          MaterialApp(
+            home: DragSelectGridView(
+              gridController: controller,
+              scrollController: scrollController,
+              itemCount: 200,
+              itemBuilder: (_, index, __) => Container(
+                key: ValueKey('grid-item-$index'),
+              ),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+              ),
+            ),
+          ),
+        );
+        dragSelectState = tester.state(gridFinder);
+
+        final gesture = await longPressDownAndDrag(
           tester: tester,
           finder: firstItemFinder,
+          offset: Offset(
+            0,
+            dragSelectState.context.size!.height -
+                tester.getCenter(firstItemFinder).dy -
+                1,
+          ),
         );
-        await tester.pump();
-        await pressGesture.up();
-        await tester.pump();
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        return gesture;
+      }
 
-        expect(dragSelectState.isSelecting, isTrue);
-        expect(dragSelectState.selectedIndexes, {0});
-
-        // when an immediate horizontal drag starts without another
-        // long-press,
-        final gesture = await tester.startGesture(
-          tester.getCenter(firstItemFinder),
-        );
-        await gesture.moveBy(mainAxisItemsDistance);
-        await tester.pump();
-        await gesture.up();
-        await tester.pump();
-
-        // then the selection is not extended.
-        expect(dragSelectState.isDragging, isFalse);
-        expect(dragSelectState.selectedIndexes, {0});
-      },
-      skip: false,
-    );
-
-    testWidgets(
-      "Given that `enableSelectionModeDrag` is true "
-      "and `scrollDirection` is vertical, "
-      "and selection mode is already active via long-press, "
-      ""
-      "when an immediate horizontal drag starts without another long-press, "
-      ""
-      "then it continues range selection.",
-      (tester) async {
-        await setUp(tester, enableSelectionModeDrag: true);
-
-        // Given that selection mode is already active via long-press,
-        final pressGesture = await longPressDown(
-          tester: tester,
-          finder: firstItemFinder,
-        );
-        await tester.pump();
-        await pressGesture.up();
-        await tester.pump();
-
-        expect(dragSelectState.isSelecting, isTrue);
-        expect(dragSelectState.isDragging, isFalse);
-        expect(dragSelectState.selectedIndexes, {0});
-
-        // when an immediate horizontal drag starts without another
-        // long-press. The move is split in two steps: the first crosses
-        // the recognizer's acceptance slop (consumed by gesture-arena
-        // resolution), and the second is the one that actually reaches
-        // the second item and triggers a drag-update.
-        final gesture = await tester.startGesture(
-          tester.getCenter(firstItemFinder),
-        );
-        const crossSlop = Offset(30, 0);
-        await gesture.moveBy(crossSlop);
-        await tester.pump();
-        await gesture.moveBy(mainAxisItemsDistance - crossSlop);
-        await tester.pump();
-        await gesture.up();
-        await tester.pump();
-
-        // then it continues range selection.
-        expect(dragSelectState.selectedIndexes, {0, 1});
-      },
-      skip: false,
-    );
-
-    testWidgets(
-      "Given that `enableSelectionModeDrag` is true "
-      "and `scrollDirection` is horizontal, "
-      "and selection mode is already active via long-press, "
-      ""
-      "when an immediate vertical drag starts without another long-press, "
-      ""
-      "then it continues range selection.",
-      (tester) async {
-        await setUp(
-          tester,
-          scrollDirection: Axis.horizontal,
-          enableSelectionModeDrag: true,
-        );
-
-        // Given that selection mode is already active via long-press,
-        final pressGesture = await longPressDown(
-          tester: tester,
-          finder: firstItemFinder,
-        );
-        await tester.pump();
-        await pressGesture.up();
-        await tester.pump();
-
-        expect(dragSelectState.isSelecting, isTrue);
-        expect(dragSelectState.isDragging, isFalse);
-        expect(dragSelectState.selectedIndexes, {0});
-
-        // when an immediate vertical drag starts without another
-        // long-press. On a horizontal grid, consecutive items are laid
-        // out along the vertical (cross) axis, so `mainAxisItemsDistance`
-        // is a vertical offset here. The move is split in two steps: the
-        // first crosses the recognizer's acceptance slop (consumed by
-        // gesture-arena resolution), and the second is the one that
-        // actually reaches the second item and triggers a drag-update.
-        final gesture = await tester.startGesture(
-          tester.getCenter(firstItemFinder),
-        );
-        const crossSlop = Offset(0, 30);
-        await gesture.moveBy(crossSlop);
-        await tester.pump();
-        await gesture.moveBy(mainAxisItemsDistance - crossSlop);
-        await tester.pump();
-        await gesture.up();
-        await tester.pump();
-
-        // then it continues range selection.
-        expect(dragSelectState.selectedIndexes, {0, 1});
-      },
-      skip: false,
-    );
-
-    testWidgets(
-      "Given that `enableSelectionModeDrag` is true "
-      "and selection mode is already active via long-press, "
-      ""
-      "when a new touch starts on an unselected item "
-      "and then drags along the grid's own scroll axis, "
-      ""
-      "then the constrained-axis recognizer loses the gesture arena "
-      "and neither selects that item nor leaves a stuck drag.",
-      (tester) async {
-        // 40 items in 4 columns overflow the viewport, so the grid's vertical
-        // `Scrollable` is a genuine competitor in the gesture arena.
-        await setUp(tester, enableSelectionModeDrag: true, itemCount: 40);
-
-        // Given that selection mode is already active via long-press,
-        final pressGesture = await longPressDown(
-          tester: tester,
-          finder: firstItemFinder,
-        );
-        await tester.pump();
-        await pressGesture.up();
-        await tester.pump();
-
-        expect(dragSelectState.selectedIndexes, {0});
-
-        // when a new touch starts on an unselected item and then drags
-        // along the grid's own scroll axis (vertical, for this
-        // vertical-scrolling grid),
-        final secondItemFinder = find.byKey(const ValueKey('grid-item-1'));
-        final gesture = await tester.startGesture(
-          tester.getCenter(secondItemFinder),
-        );
-        // The drag goes up, as a drag down at the top would only overscroll.
-        // The move is split in two steps: the first crosses the recognizers'
-        // acceptance slop and resolves the gesture arena, and the second is
-        // the one the winning scroll recognizer turns into scrolling.
-        await gesture.moveBy(-crossAxisItemsDistance / 2);
-        await tester.pump();
-        await gesture.moveBy(-crossAxisItemsDistance / 2);
-        await tester.pump();
-        await gesture.up();
-        await tester.pump();
-
-        // then the constrained-axis recognizer loses the gesture arena (the
-        // scroll recognizer wins, so the grid scrolls) and neither selects
-        // that item nor leaves a stuck drag.
-        expect(dragSelectState.isDragging, isFalse);
-        expect(dragSelectState.selectedIndexes, {0});
+      /// Drags into the lower hotspot, as [pumpGridAndDragIntoLowerHotspot],
+      /// and checks that forward auto-scroll runs.
+      ///
+      /// Returns the gesture, still down.
+      Future<TestGesture> dragIntoLowerHotspot(WidgetTester tester) async {
+        final gesture = await pumpGridAndDragIntoLowerHotspot(tester);
         expect(
-          tester
-              .state<ScrollableState>(find.byType(Scrollable))
-              .position
-              .pixels,
-          greaterThan(0),
+          dragSelectState.autoScroll.direction,
+          AutoScrollDirection.forward,
         );
-      },
-      skip: false,
-    );
+        expect(dragSelectState.autoScroll.isScrolling, isTrue);
+        expect(scrollController.offset, greaterThan(0));
+        return gesture;
+      }
 
-    testWidgets(
-      "Given that `enableSelectionModeDrag` is true "
-      "and selection mode is already active via long-press on another item, "
-      ""
-      "when an immediate drag starts on an unselected item "
-      "and its first move already lands on a further item, "
-      ""
-      "then the touched origin item is still included in the selection.",
-      (tester) async {
-        await setUp(tester, enableSelectionModeDrag: true);
+      /// Expects the grid's scroll offset to settle and stay put while the
+      /// finger is still down in the hotspot.
+      Future<void> expectScrollingStopped(WidgetTester tester) async {
+        expect(dragSelectState.isDragging, isFalse);
+        expect(dragSelectState.autoScroll.isScrolling, isFalse);
 
-        // Given that selection mode is already active via long-press on
-        // another item,
-        final fifthItemFinder = find.byKey(const ValueKey('grid-item-4'));
-        final pressGesture = await longPressDown(
-          tester: tester,
-          finder: fifthItemFinder,
-        );
-        await tester.pump();
-        await pressGesture.up();
-        await tester.pump();
+        // Let the short overscroll that follows a stop finish.
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final offsetAfterStop = scrollController.offset;
 
-        expect(dragSelectState.selectedIndexes, {4});
+        for (var frame = 0; frame < 20; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(scrollController.offset, offsetAfterStop);
+      }
 
-        // when an immediate drag starts on an unselected item and its
-        // first move already lands on a further item — a single jump
-        // straight past the recognizer's acceptance slop, with no
-        // intermediate small move to resolve the gesture arena first,
-        final secondItemFinder = find.byKey(const ValueKey('grid-item-1'));
-        final thirdItemFinder = find.byKey(const ValueKey('grid-item-2'));
-        final gesture = await tester.startGesture(
-          tester.getCenter(firstItemFinder),
-        );
-        await gesture.moveTo(tester.getCenter(secondItemFinder));
-        await tester.pump();
-        await gesture.moveTo(tester.getCenter(thirdItemFinder));
-        await tester.pump();
-        await gesture.up();
-        await tester.pump();
+      testWidgets(
+        "Given that forward auto-scroll runs while dragging, "
+        "when the selection is set through the grid-controller, "
+        "then the auto-scroll stops while the finger is still down.",
+        (tester) async {
+          // Given that forward auto-scroll runs while dragging,
+          final gesture = await dragIntoLowerHotspot(tester);
 
-        // then the touched origin item is still included in the
-        // selection.
-        expect(dragSelectState.selectedIndexes, {0, 1, 2, 4});
-      },
-      skip: false,
-    );
+          // when the selection is set through the grid-controller,
+          controller.value = Selection(const {0});
+          await tester.pump();
+
+          // then the auto-scroll stops while the finger is still down.
+          await expectScrollingStopped(tester);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
+        "Given that the grid-controller's listener limits the selection "
+        "to one item, "
+        "when dragging from the first item into the lower hotspot, "
+        "then the grid doesn't auto-scroll.",
+        (tester) async {
+          // Given that the grid-controller's listener limits the selection
+          // to one item, when dragging from the first item into the lower
+          // hotspot,
+          final gesture = await pumpGridAndDragIntoLowerHotspot(
+            tester,
+            beforePump: () => controller.addListener(() {
+              if (controller.value.amount > 1) {
+                controller.value = Selection(const {0});
+              }
+            }),
+          );
+
+          // then the grid doesn't auto-scroll.
+          expect(dragSelectState.selectedIndexes, {0});
+          expect(dragSelectState.autoScroll.isScrolling, isFalse);
+          expect(scrollController.offset, 0);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
+        "Given that forward auto-scroll runs while dragging, "
+        "when the route is popped, which clears the selection, "
+        "then the auto-scroll stops while the finger is still down.",
+        (tester) async {
+          // Given that forward auto-scroll runs while dragging,
+          final gesture = await dragIntoLowerHotspot(tester);
+
+          // when the route is popped, which clears the selection,
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(dragSelectState.isSelecting, isFalse);
+
+          // then the auto-scroll stops while the finger is still down.
+          await expectScrollingStopped(tester);
+
+          await gesture.up();
+          await tester.pump();
+        },
+      );
+    });
   });
 }
