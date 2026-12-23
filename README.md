@@ -4,96 +4,252 @@
 [![CI workflow](https://github.com/hcbpassos/drag_select_grid_view/workflows/CI/badge.svg)](https://github.com/hcbpassos/drag_select_grid_view/actions?workflow=CI)
 [![Awesome](https://img.shields.io/badge/Awesome-Flutter-blue.svg?longCache=true&style=flat-square)](https://github.com/Solido/awesome-flutter)
   
-A grid that supports both dragging and tapping to select its items.  
+Select items by tapping and dragging, in any Flutter grid, list or scroll view.
 
 ![Selecting](https://raw.githubusercontent.com/hcbpassos/drag_select_grid_view/master/media/selecting.gif)
-  
-## Basic usage  
-  
-`DragSelectGridView` constructor is very similar to [`GridView.builder`](https://api.flutter.dev/flutter/widgets/GridView/GridView.builder.html), so you should take your time to understand the latter before diving into this library. 
 
-Once you are familiar with [`GridView.builder`](https://api.flutter.dev/flutter/widgets/GridView/GridView.builder.html), probably the only additional piece of information you'll need is `DragSelectGridViewController`. With it, you're able to know which indexes are selected.
+This page is about version 1.0. Coming from 0.7? See the [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md), or the [page of 0.7.8](https://pub.dev/packages/drag_select_grid_view/versions/0.7.8).
 
-Check this example:
+## Basic usage
+
+Put a `DragSelectView` around your grid, and a `DragSelectItem` around each item. A `DragSelectController` holds the selection.
 
 ```dart
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+import 'package:drag_select_grid_view/drag_select_grid_view.dart';
+// On Flutter older than 3.47, use package:flutter/material.dart instead.
+import 'package:material_ui/material_ui.dart';
+
+void main() => runApp(const MaterialApp(home: PhotosPage()));
+
+class PhotosPage extends StatefulWidget {
+  const PhotosPage({super.key});
 
   @override
-  State<MyApp> createState() => _MyAppState();
+  State<PhotosPage> createState() => _PhotosPageState();
 }
 
-class _MyAppState extends State<MyApp> {
-  final controller = DragSelectGridViewController();
-
-  @override
-  void initState() {
-    super.initState();
-    controller.addListener(scheduleRebuild);
-  }
+class _PhotosPageState extends State<PhotosPage> {
+  final controller = DragSelectController();
 
   @override
   void dispose() {
-    controller.removeListener(scheduleRebuild);
+    controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SelectionAppBar(
-        selection: controller.value,
+      appBar: AppBar(
+        title: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => Text(
+            controller.isSelecting
+                ? '${controller.selectedIndexes.length} selected'
+                : 'Photos',
+          ),
+        ),
       ),
-      body: DragSelectGridView(
-        gridController: controller,
-        itemCount: 20,
-        itemBuilder: (context, index, selected) {
-          return SelectableItem(
+      body: DragSelectView(
+        controller: controller,
+        child: GridView.builder(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 120,
+          ),
+          itemCount: 90,
+          itemBuilder: (context, index) => DragSelectItem(
             index: index,
-            selected: selected,
-          );
-        },
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 80,
+            builder: (context, isSelected) => ColoredBox(
+              color: isSelected ? Colors.blue : Colors.grey,
+              child: Center(child: Text('$index')),
+            ),
+          ),
         ),
       ),
     );
   }
-
-  void scheduleRebuild() => setState(() {});
 }
 ```
 
-As you may have noticed in the code above, `DragSelectGridView` must be used along two other widgets in order to provide a proper user experience. In the example, they are: 
+A long press selects an item, and dragging from there selects more. Dragging back restores what was there before. Near an edge, the grid scrolls. While something is selected, a tap selects or unselects an item, and the back button clears the selection.
 
-  * `SelectableItem`: A selectable widget, which is going to visually indicate whether the item is selected or not.
-    
-  * `SelectionAppBar`: A custom `AppBar`, which shows the amount of selected items and an option to unselect them.
-      
-The [example project](https://github.com/hcbpassos/drag_select_grid_view/tree/master/example/lib) provides some samples of those widgets. I won't add them to the library, since they are unrelated to the grid itself, but feel free to copy them into your project, as long as you respect the license terms. 
+The grid is your own, so every parameter it has is there for you.
 
-## Advanced usage
- 
-You can use the setter `DragSelectGridViewController.value` to directly change the selection (I'm not quite sure why you'd need this, but I don't ask questions). 
+The [example app](https://github.com/hcbpassos/drag_select_grid_view/tree/master/example/lib) has a page for each of the cases below, and one to try all the options. Feel free to copy from it.
 
-It allows this sort of interaction:
+## The controller
+
+`DragSelectController` is the only place where the selection lives. Listen to it to update your app bar, and change it whenever you want:
+
+```dart
+controller.selectedIndexes; // Which items are selected.
+controller.isSelecting; // Whether the user is selecting.
+controller.selectedIndexes = {15, 20, 25}; // Selects these, and only these.
+controller.clear(); // Unselects everything.
+```
 
 ![Directly changing selection](https://raw.githubusercontent.com/hcbpassos/drag_select_grid_view/master/media/directly-changing-selection.gif)
 
-You can check the code [here](https://github.com/hcbpassos/drag_select_grid_view/blob/master/example/lib/example_with_fab.dart).
+- To start with some items selected, use `DragSelectController(selectedIndexes: {0, 1})`.
+- Whoever creates the controller disposes it.
+- The set you read never changes. To change the selection, set a new one.
+- **The selection is made of positions.** If you remove, add or reorder items, it stays on the same positions. So set `selectedIndexes`, or call `clear()`, when you change the list.
 
-There are some other minor settings you can do to make `DragSelectGridView` fit your needs, like `DragSelectGridView.autoScrollHotspotHeight`. Those features are well documented, so I'll let you take your discovery time.
+## A "Select" button
 
-Hopefully, this is everything you need to know to use this library. 
-  
+`enterSelectionMode()` makes `isSelecting` true with nothing selected yet. Unselecting the last item stays in that mode. `clear()` and the back button leave it.
+
+```dart
+TextButton(
+  onPressed: controller.enterSelectionMode,
+  child: const Text('Select'),
+)
+```
+
+See the [example](https://github.com/hcbpassos/drag_select_grid_view/blob/master/example/lib/select_button_page.dart).
+
+## Limits and locked items
+
+`canSelect` says whether an item may be selected. While it runs, `controller.selectedIndexes` is up to date, so a limit is one comparison:
+
+```dart
+DragSelectView(
+  controller: controller,
+  canSelect: (index) =>
+      !photos[index].isLocked && controller.selectedIndexes.length < 10,
+  child: grid,
+)
+```
+
+It never keeps the user from unselecting, and it never drops what's already selected. It's only asked about taps and drags: a selection that you set yourself is taken as it is. So for a "Select all" with a limit, build the set first and assign it once, as [this example](https://github.com/hcbpassos/drag_select_grid_view/blob/master/example/lib/limit_page.dart) does.
+
+## Sections, slivers and lists
+
+`DragSelectView` works around a `CustomScrollView`, a `ListView` or anything else that has the items. What isn't in a `DragSelectItem`, such as a header, isn't selectable.
+
+The `index` counts from 0 across all the items, so keep counting from one section to the next:
+
+```dart
+DragSelectView(
+  controller: controller,
+  child: CustomScrollView(
+    slivers: [
+      const SliverToBoxAdapter(child: Text('January')),
+      SliverGrid.builder(
+        gridDelegate: gridDelegate,
+        itemCount: january.length,
+        itemBuilder: (context, i) => DragSelectItem(
+          index: i,
+          builder: (context, isSelected) => PhotoTile(january[i], isSelected),
+        ),
+      ),
+      const SliverToBoxAdapter(child: Text('February')),
+      SliverGrid.builder(
+        gridDelegate: gridDelegate,
+        itemCount: february.length,
+        itemBuilder: (context, i) => DragSelectItem(
+          index: january.length + i,
+          builder: (context, isSelected) => PhotoTile(february[i], isSelected),
+        ),
+      ),
+    ],
+  ),
+)
+```
+
+See the [example](https://github.com/hcbpassos/drag_select_grid_view/blob/master/example/lib/sections_page.dart), with headers that stay at the top.
+
+- If the grid is inside something else that scrolls, put the `DragSelectView` around the outer one. It only scrolls what's inside it.
+- A `Hero` goes inside the `builder` of `DragSelectItem`, not around it.
+- Build an item that's being removed with an animation, as in `AnimatedList.removeItem`, without `DragSelectItem`.
+
+## What a tap does
+
+| `tapBehavior` | A tap |
+|---|---|
+| `DragSelectTap.toggleWhenSelecting()`, the default | Selects or unselects the item, but only while selecting. Otherwise, it's left to your item. |
+| `DragSelectTap.toggle()` | Selects or unselects the item, so it can start a selection. |
+| `DragSelectTap.replace()` | Selects the item and unselects all others. |
+
+## What a drag does
+
+| `dragBehavior` | A drag |
+|---|---|
+| `DragSelectDrag.select()`, the default | Selects the items it goes over. |
+| `DragSelectDrag.selectOrUnselect()` | Unselects them if it started on a selected item, and selects them otherwise. |
+
+## What starts a drag
+
+`dragTriggers` is a list, so you can have both, one or none:
+
+- `DragSelectTrigger.longPress()`, the default: long-press an item, then drag.
+- `DragSelectTrigger.crossAxis()`: while selecting, swipe across the scroll direction, which is sideways in a grid that scrolls up and down. Swiping along it still scrolls.
+
+```dart
+DragSelectView(
+  controller: controller,
+  dragTriggers: const [
+    DragSelectTrigger.longPress(),
+    DragSelectTrigger.crossAxis(),
+  ],
+  child: grid,
+)
+```
+
+Without `longPress()`, long presses are yours, for example to reorder the items. Put your handler around the `DragSelectItem`, so that it works while selecting too, and give the user another way to start selecting, such as a "Select" button.
+
+With `crossAxis()`:
+- A `TabBarView` or `PageView` around the view doesn't turn when the user swipes over the items while selecting. It does when they swipe where there's no item.
+- If your app lets the mouse drag to scroll (`dragDevices`), a slanted drag with the mouse scrolls instead of selecting.
+
+## Auto-scroll
+
+Dragging near an edge scrolls, and the selection follows. It needs no `ScrollController`.
+
+- `DragSelectAutoScroll.steady()`, the default, always goes at the same speed.
+- `DragSelectAutoScroll.accelerating()` goes faster the longer the finger stays at the edge. It suits long lists.
+
+Both take a `hotspotExtent`: how close to the edge the finger has to be. It's 64 by default, and 0 turns auto-scroll off.
+
+```dart
+DragSelectView(
+  controller: controller,
+  autoScroll: const DragSelectAutoScroll.accelerating(hotspotExtent: 96),
+  child: grid,
+)
+```
+
+## The back button
+
+While selecting, going back clears the selection and leaves the selection mode. Going back again leaves the page.
+
+- An `AppBar` shows its back button while selecting, even on the first page of the app. To turn that off, set `impliesAppBarDismissal` to false.
+- A page with `PopScope(canPop: false)` gets the back press first, and the selection stays. To have it cleared first, make `canPop` true while selecting.
+- With tabs that are kept alive, going back on another tab first clears the selection that's out of sight. To avoid it, call `controller.clear()` when the user changes tabs.
+
+## DragSelectGridView
+
+`DragSelectGridView` is a shortcut for a simple grid. It selects the same way and takes the same options:
+
+```dart
+DragSelectGridView(
+  controller: controller,
+  gridDelegate: gridDelegate,
+  itemCount: photos.length,
+  itemBuilder: (context, index, isSelected) =>
+      PhotoTile(photos[index], isSelected),
+)
+```
+
+It isn't deprecated, but prefer `DragSelectView`. `DragSelectGridView` only has a few of the parameters of `GridView`, and won't get more. With `DragSelectView`, the grid is yours, so you have them all.
+
 ## Compatibility
 
 Tested on Flutter 3.50.3 (Dart 3.14.3), the latest stable release as of December 2026; CI runs on the latest stable release. Flutter 3.24 (Dart 3.5) is the oldest version the package supports.
 
 ## Running the example
 
-The example needs Flutter 3.47 or later (it uses the `material_ui` package); the package itself doesn't.
+The example needs Flutter 3.47 or later (it uses the `material_ui` package); the package itself doesn't. From a checkout of the [repository](https://github.com/hcbpassos/drag_select_grid_view):
 
 ```bash
 cd example

@@ -19,6 +19,9 @@ build/
 media/
 .metadata
 
+# The example app's list of pages. pub.dev would show it as the package's example instead of example/lib/example.dart
+example/lib/main.dart
+
 # Example build artifacts and platform dirs
 example/.dart_tool/
 example/build/
