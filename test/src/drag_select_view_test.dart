@@ -442,7 +442,8 @@ void main() {
     testWidgets("If it throws, the selection stays as it was.", (tester) async {
       createController({0});
       await tester.pumpWidget(
-        createView(canSelect: (i) => i == 6 ? throw StateError("") : true),
+        // Only once 6 was already added.
+        createView(canSelect: (i) => i == 7 ? throw StateError("") : true),
       );
       final gesture = await longPressItem(tester, 4);
       await moveToItem(tester, gesture, 5);

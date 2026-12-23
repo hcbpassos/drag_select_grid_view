@@ -111,6 +111,11 @@ These change even if your code already compiles:
 - **An item is only built again when it's selected or unselected**, or when the grid itself is rebuilt. In 0.7, any change of the selection built all the visible items again. If your items show something else about the selection, such as how many are selected, make them listen to the controller.
 - **A tap handler around the grid** gets the taps that don't select an item. In 0.7, the grid kept them.
 
+Two things to mind when you wrap your items in `DragSelectItem`:
+
+- A `Hero` goes inside its `builder`, not around it.
+- Build an item that's being removed with an animation, as in `AnimatedList.removeItem`, without `DragSelectItem`.
+
 The selection is still made of positions, so set `selectedIndexes`, or call `clear()`, when you remove or move items. And you still dispose the controller yourself.
 
 ## Workarounds you can remove

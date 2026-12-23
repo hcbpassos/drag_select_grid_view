@@ -16,8 +16,8 @@ Put a `DragSelectView` around your grid, and a `DragSelectItem` around each item
 
 ```dart
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
-// On Flutter older than 3.47, use package:flutter/material.dart instead.
-import 'package:material_ui/material_ui.dart';
+// Or package:material_ui/material_ui.dart, if your app uses that package.
+import 'package:flutter/material.dart';
 
 void main() => runApp(const MaterialApp(home: PhotosPage()));
 

@@ -11,7 +11,7 @@ topics:
   - widget
 
 environment:
-  # Flutter 3.24 is the oldest that builds lib/: DragSelectBackEntries extends PopEntry<Object?>, generic since 3.24.
+  # Flutter 3.24 is the oldest that builds lib/: its back entries extend PopEntry<Object?>, generic since 3.24.
   # https://github.com/hcbpassos/drag_select_grid_view/issues/68
   sdk: '>=3.5.0 <4.0.0'
   flutter: '>=3.24.0'
