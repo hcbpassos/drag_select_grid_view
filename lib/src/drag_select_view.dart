@@ -1,3 +1,6 @@
+/// @docImport 'drag_select_item.dart';
+library;
+
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -19,7 +22,7 @@ const _crossAxis = DragSelectTrigger.crossAxis();
 /// Lets the user select items by tapping and dragging, in any grid, list or
 /// scroll view.
 ///
-/// Wrap each selectable item in a `DragSelectItem`:
+/// Wrap each selectable item in a [DragSelectItem]:
 ///
 /// ```dart
 /// DragSelectView(

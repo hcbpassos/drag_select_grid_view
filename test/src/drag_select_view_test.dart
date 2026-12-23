@@ -1,10 +1,6 @@
-import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_tap.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_trigger.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
+import 'package:drag_select_grid_view/drag_select_grid_view.dart';
+import 'package:drag_select_grid_view/src/drag_select_controller.dart'
+    show DragSelectControllerGestures;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -385,6 +381,95 @@ void main() {
     }
   });
 
+  group("What canSelect decides.", () {
+    bool isBelowLimit(int limit) => controller.selectedIndexes.length < limit;
+
+    testWidgets("Is asked from the start on, only about unselected items.",
+        (tester) async {
+      createController({4});
+      final asked = <int>[];
+      final seen = <Set<int>>[];
+      await tester.pumpWidget(
+        createView(
+          canSelect: (i) {
+            asked.add(i);
+            seen.add({...controller.selectedIndexes});
+            return i != 3;
+          },
+        ),
+      );
+      final gesture = await longPressItem(tester, 5);
+      await moveToItem(tester, gesture, 2);
+      expect(asked, [5, 3, 2]);
+      expect(seen, [
+        {4},
+        {4, 5},
+        {4, 5},
+      ]);
+      expect(controller.selectedIndexes, {2, 4, 5});
+      // Once for the long press and once for the move.
+      expect(notifications, 2);
+      await release(tester, gesture);
+    });
+
+    testWidgets("Isn't asked to unselect.", (tester) async {
+      createController({1, 2, 3});
+      await tester.pumpWidget(
+        createView(
+          dragBehavior: const DragSelectDrag.selectOrUnselect(),
+          canSelect: (_) => fail("Shouldn't be asked."),
+        ),
+      );
+      await tapItem(tester, 3);
+      expect(controller.selectedIndexes, {1, 2});
+      final gesture = await longPressItem(tester, 1);
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+    });
+
+    testWidgets("A limit never drops what was selected before.",
+        (tester) async {
+      createController({0, 1, 8});
+      await tester.pumpWidget(createView(canSelect: (_) => isBelowLimit(2)));
+      final gesture = await longPressItem(tester, 5);
+      await moveToItem(tester, gesture, 9);
+      await moveToItem(tester, gesture, 0);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {0, 1, 8});
+    });
+
+    testWidgets("If it throws, the selection stays as it was.", (tester) async {
+      createController({0});
+      await tester.pumpWidget(
+        createView(canSelect: (i) => i == 6 ? throw StateError("") : true),
+      );
+      final gesture = await longPressItem(tester, 4);
+      await moveToItem(tester, gesture, 5);
+      notifications = 0;
+      await moveToItem(tester, gesture, 7);
+      expect(tester.takeException(), isStateError);
+      expect(controller.selectedIndexes, {0, 4, 5});
+      expect(notifications, 0);
+      await release(tester, gesture);
+    });
+
+    testWidgets("If it refuses the item, `replace` keeps the selection.",
+        (tester) async {
+      createController({1});
+      await tester.pumpWidget(
+        createView(
+          tapBehavior: const DragSelectTap.replace(),
+          canSelect: (i) => i != 2 && isBelowLimit(1),
+        ),
+      );
+      await tapItem(tester, 2);
+      expect(controller.selectedIndexes, {1});
+      await tapItem(tester, 3);
+      expect(controller.selectedIndexes, {3});
+    });
+  });
+
   group("Where there's no item.", () {
     testWidgets("The drag goes up to the last item after the end.",
         (tester) async {
@@ -686,6 +771,29 @@ void main() {
       expect(controller.selectedIndexes, {8});
     });
 
+    testWidgets("Setting the same selection doesn't.", (tester) async {
+      await tester.pumpWidget(createView());
+      final gesture = await longPressItem(tester, 1);
+      notifications = 0;
+      controller.selectedIndexes = {1};
+      expect(notifications, 0);
+      await moveToItem(tester, gesture, 3);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {1, 2, 3});
+    });
+
+    testWidgets("A selection read during it doesn't change later.",
+        (tester) async {
+      await tester.pumpWidget(createView());
+      final gesture = await longPressItem(tester, 1);
+      await moveToItem(tester, gesture, 3);
+      final duringDrag = controller.selectedIndexes;
+      await moveToItem(tester, gesture, 5);
+      await release(tester, gesture);
+      expect(duringDrag, {1, 2, 3});
+      expect(() => duringDrag.add(9), throwsUnsupportedError);
+    });
+
     testWidgets("Clearing ends the drag.", (tester) async {
       await tester.pumpWidget(createView());
       final gesture = await longPressItem(tester, 1);
@@ -771,6 +879,19 @@ void main() {
       await tester.pump();
       await tapItem(tester, 5);
       expect(other.selectedIndexes, {5});
+    });
+
+    testWidgets("A view that's gone follows none of its controllers.",
+        (tester) async {
+      final otherController = DragSelectController();
+      addTearDown(otherController.dispose);
+      await tester.pumpWidget(createView());
+      await tester.pumpWidget(createView(otherController: otherController));
+      await tester.pumpWidget(const SizedBox());
+      // A view that still listened would fail to rebuild.
+      controller.selectedIndexes = {1};
+      otherController.selectedIndexes = {2};
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets("Removing the view ends the drag.", (tester) async {

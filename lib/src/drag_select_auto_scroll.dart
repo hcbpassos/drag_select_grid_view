@@ -1,10 +1,13 @@
+/// @docImport 'drag_select_view.dart';
+library;
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
 /// How dragging near an edge scrolls.
 ///
-/// It scrolls what's between the dragged item and the `DragSelectView`, never
+/// It scrolls what's between the dragged item and the [DragSelectView], never
 /// something outside the view, and it needs no `ScrollController`.
 @immutable
 final class DragSelectAutoScroll {

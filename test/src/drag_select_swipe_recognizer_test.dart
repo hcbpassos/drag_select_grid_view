@@ -1,12 +1,8 @@
 import 'dart:ui' show GestureSettings;
 
-import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_grid_view.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_trigger.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
+import 'package:drag_select_grid_view/drag_select_grid_view.dart';
+import 'package:drag_select_grid_view/src/drag_select_controller.dart'
+    show DragSelectControllerGestures;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';

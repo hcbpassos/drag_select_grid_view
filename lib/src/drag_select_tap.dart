@@ -1,10 +1,13 @@
+/// @docImport 'drag_select_controller.dart';
+library;
+
 import 'package:flutter/foundation.dart';
 
 /// What a tap on an item does to the selection.
 @immutable
 final class DragSelectTap {
   /// Selects or unselects the tapped item, but only while
-  /// `DragSelectController.isSelecting` is true.
+  /// [DragSelectController.isSelecting] is true.
   ///
   /// Otherwise, a tap doesn't touch the selection.
   const DragSelectTap.toggleWhenSelecting()

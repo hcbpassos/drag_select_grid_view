@@ -1,3 +1,8 @@
+/// @docImport 'drag_select_controller.dart';
+/// @docImport 'drag_select_tap.dart';
+/// @docImport 'drag_select_view.dart';
+library;
+
 import 'package:flutter/widgets.dart';
 
 /// A gesture that starts dragging to select items.
@@ -14,15 +19,15 @@ final class DragSelectTrigger {
   /// along the scroll direction still scrolls. If nothing scrolls, it's
   /// dragging sideways.
   ///
-  /// It only works while `DragSelectController.isSelecting`. So without
+  /// It only works while [DragSelectController.isSelecting]. So without
   /// [DragSelectTrigger.longPress] in the list too, the app needs its own way
-  /// to start selecting: `DragSelectController.enterSelectionMode`, or a
-  /// `DragSelectTap` that selects at any time. Long presses are then left to the
+  /// to start selecting: [DragSelectController.enterSelectionMode], or a
+  /// [DragSelectTap] that selects at any time. Long presses are then left to the
   /// app, for example to reorder the items.
   ///
-  /// While selecting, a [PageView] or `TabBarView` around the `DragSelectView`
+  /// While selecting, a [PageView] or `TabBarView` around the [DragSelectView]
   /// doesn't turn the page when the user swipes over the items. It still does
-  /// when they swipe where there's no item. What's inside the `DragSelectView`
+  /// when they swipe where there's no item. What's inside the [DragSelectView]
   /// and moves the same way goes first, such as a [PageView] there, or a
   /// [Dismissible] around an item.
   const DragSelectTrigger.crossAxis() : _kind = _TriggerKind.crossAxis;

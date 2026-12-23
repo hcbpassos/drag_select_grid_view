@@ -1,11 +1,4 @@
-import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_grid_view.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_tap.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_trigger.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
+import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

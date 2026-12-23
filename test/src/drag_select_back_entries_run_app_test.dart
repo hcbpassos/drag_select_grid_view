@@ -1,5 +1,4 @@
-import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_view.dart';
+import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

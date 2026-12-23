@@ -1,22 +1,19 @@
+/// @docImport 'drag_select_view.dart';
+library;
+
 import 'package:flutter/widgets.dart';
 
 import 'drag_select_items.dart';
 import 'drag_select_scope.dart';
 
-/// Builds an item of a `DragSelectView`, given whether it's selected.
-typedef DragSelectItemBuilder = Widget Function(
-  BuildContext context,
-  bool isSelected,
-);
-
-/// An item that a `DragSelectView` above it can select.
+/// An item that a [DragSelectView] above it can select.
 ///
 /// While a tap would change the selection, what [builder] returns gets no
 /// touches, so its own buttons don't react. Otherwise, it gets them as usual.
 ///
 /// A handler that wraps this widget isn't affected: that's where to put, for
 /// example, a long press that works while selecting too, with an empty
-/// `DragSelectView.dragTriggers`. A `Hero` goes inside [builder], because
+/// [DragSelectView.dragTriggers]. A [Hero] goes inside [builder], because
 /// Flutter shows it outside the view while it flies.
 class DragSelectItem extends StatelessWidget {
   /// Creates the item at [index].
@@ -42,7 +39,7 @@ class DragSelectItem extends StatelessWidget {
   ///
   /// When the selection changes, it's only called again for the items that got
   /// selected or unselected.
-  final DragSelectItemBuilder builder;
+  final Widget Function(BuildContext context, bool isSelected) builder;
 
   @override
   Widget build(BuildContext context) => _ItemTouchArea(
@@ -114,7 +111,7 @@ class _ItemContent extends StatelessWidget {
   const _ItemContent({required this.index, required this.builder});
 
   final int index;
-  final DragSelectItemBuilder builder;
+  final Widget Function(BuildContext context, bool isSelected) builder;
 
   @override
   Widget build(BuildContext context) =>

@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
-import 'package:drag_select_grid_view/src/next/drag_select_tap.dart';
+import 'package:drag_select_grid_view/src/drag_select_controller.dart';
+import 'package:drag_select_grid_view/src/drag_select_drag.dart';
+import 'package:drag_select_grid_view/src/drag_select_tap.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
