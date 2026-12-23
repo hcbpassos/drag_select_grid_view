@@ -24,9 +24,22 @@ class DragSelectBackEntries {
   final VoidCallback _onBack;
 
   final _views = <Object, _ViewPlace>{};
-  final _entries = <ModalRoute<Object?>, _PageBackEntry>{};
+  final _entries = <ModalRoute<Object?>, LocalHistoryEntry>{};
   var _isUpdateScheduled = false;
   var _isRecheckScheduled = false;
+
+  /// The pages on which a back press is being handled right now.
+  ///
+  /// It's shared by all controllers, because one that reacts to another's back
+  /// press can't change its own entry on that page either.
+  static final _pagesHandlingBack = <ModalRoute<Object?>>{};
+
+  /// The pages that have an entry, or may need one.
+  @visibleForTesting
+  Set<ModalRoute<Object?>> get pages => {
+        ..._entries.keys,
+        for (final view in _views.values) view.route,
+      };
 
   /// Adds [view], or changes what's known about it.
   ///
@@ -44,43 +57,52 @@ class DragSelectBackEntries {
         impliesAppBarDismissal: impliesAppBarDismissal,
       );
     }
-    update();
+    _scheduleUpdate();
   }
 
   /// Forgets [view], which is going away or has another controller now.
   void removeView(Object view) {
     _views.remove(view);
-    update();
+    _scheduleUpdate();
   }
 
-  /// Adds and removes entries so that they match the views and the selection.
+  /// Makes the entries match the selection, after it changed.
   void update() {
     // The controller also works without views, even before there's a binding.
     if (_views.isEmpty && _entries.isEmpty) return;
 
-    // Changing an entry rebuilds its page, which can't be done while widgets
-    // are being built or disposed. Waiting also means that a view that moves
-    // to another place in the same frame doesn't lose its entry.
-    final scheduler = SchedulerBinding.instance;
-    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+    // If an update is already scheduled, widgets may be being built outside a
+    // frame, as `runApp` does the first time.
+    if (_isUpdateScheduled ||
+        SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks) {
+      _scheduleUpdate();
+    } else {
       _updatePages();
-    } else if (!_isUpdateScheduled) {
-      _isUpdateScheduled = true;
-      scheduler.addPostFrameCallback((_) {
-        _isUpdateScheduled = false;
-        _updatePages();
-      });
     }
   }
 
-  void _updatePages() {
-    final routes = _routes;
-    routes.where((route) => route.isActive).forEach(_updatePage);
+  /// Updates the entries after the frame.
+  ///
+  /// Changing an entry rebuilds its page, which can't be done while widgets are
+  /// being built or disposed. Waiting also means that a view that moves to
+  /// another place in the same frame doesn't lose its entry.
+  void _scheduleUpdate() {
+    if (_isUpdateScheduled) return;
+    _isUpdateScheduled = true;
+    _runAfterFrame(() {
+      _isUpdateScheduled = false;
+      _updatePages();
+    });
+  }
 
-    // A page isn't active once it's closed, but also while Flutter handles a
-    // back press on it, when its entries can't be changed. Only later can the
-    // two be told apart.
-    if (!_isRecheckScheduled && routes.any((route) => !route.isActive)) {
+  void _updatePages() {
+    final pages = this.pages;
+    pages.where(_canChange).forEach(_updatePage);
+
+    // Only later can a closed page be told apart from one that's handling a
+    // back press.
+    if (!_isRecheckScheduled && !pages.every(_canChange)) {
       _isRecheckScheduled = true;
       scheduleMicrotask(_recheckPages);
     }
@@ -89,40 +111,76 @@ class DragSelectBackEntries {
   void _recheckPages() {
     _isRecheckScheduled = false;
     // A closed page takes its entries along.
-    _entries.removeWhere((route, _) => !route.isActive);
-    _routes.where((route) => route.isActive).forEach(_updatePage);
+    _entries.removeWhere((page, _) => !page.isActive);
+    pages.where(_canChange).forEach(_updatePage);
   }
 
-  /// The pages that have an entry, or may need one.
-  Set<ModalRoute<Object?>> get _routes => {
-        ..._entries.keys,
-        for (final view in _views.values) view.route,
-      };
+  /// Whether the entries of [page] can be changed now.
+  ///
+  /// They can't once it's closed, or while it handles a back press. Flutter
+  /// usually makes the page inactive for that too, whoever added the entry, but
+  /// not if the app uses `Navigator.onPopPage`.
+  static bool _canChange(ModalRoute<Object?> page) =>
+      page.isActive && !_pagesHandlingBack.contains(page);
 
-  void _updatePage(ModalRoute<Object?> route) {
-    final views = _views.values.where((view) => view.route == route);
-    final entry = _entries[route];
-
-    if (!_isSelecting() || views.isEmpty) {
-      _entries.remove(route);
-      entry?.remove();
+  void _updatePage(ModalRoute<Object?> page) {
+    final views = _views.values.where((view) => view.route == page);
+    // Null if the page needs no entry.
+    final impliesAppBarDismissal = _isSelecting() && views.isNotEmpty
+        ? views.any((view) => view.impliesAppBarDismissal)
+        : null;
+    if (_entries[page]?.impliesAppBarDismissal == impliesAppBarDismissal) {
       return;
     }
 
-    final impliesAppBarDismissal =
-        views.any((view) => view.impliesAppBarDismissal);
-    if (entry?.impliesAppBarDismissal == impliesAppBarDismissal) return;
+    // An entry can't be changed, only replaced.
+    _entries.remove(page)?.remove();
+    if (impliesAppBarDismissal != null) {
+      final entry = LocalHistoryEntry(
+        impliesAppBarDismissal: impliesAppBarDismissal,
+        onRemove: () => _handleRemoved(page),
+      );
+      _entries[page] = entry;
+      page.addLocalHistoryEntry(entry);
+    }
+    _reportBackHandling(page);
+  }
 
-    _entries[route] = _PageBackEntry(
-      route,
-      impliesAppBarDismissal: impliesAppBarDismissal,
-      onBack: () {
-        _entries.remove(route);
-        _onBack();
-      },
-    )..add();
-    // Only now, so that the page always has an entry while selecting.
-    entry?.remove();
+  void _handleRemoved(ModalRoute<Object?> page) {
+    // [_updatePage] forgets an entry before removing it, so one that's still
+    // here was removed by a back press.
+    if (_entries.remove(page) == null) return;
+
+    _reportBackHandling(page);
+    _pagesHandlingBack.add(page);
+    try {
+      _onBack();
+    } finally {
+      _pagesHandlingBack.remove(page);
+    }
+  }
+
+  /// Makes Flutter tell Android whether the app handles back.
+  ///
+  /// It doesn't by itself when the local history changes, so on the first page
+  /// of an app, Android's predictive back would close the app while selecting.
+  /// It does when a [PopEntry] comes or goes, and then it takes everything on
+  /// the page into account. That's why this adds one just to remove it.
+  static void _reportBackHandling(ModalRoute<Object?> page) {
+    // After the frame, because Flutter may be going through the page's
+    // [PopEntry]s now, if a [PopScope] of the app changed the selection.
+    _runAfterFrame(() {
+      final entry = _IdlePopEntry();
+      page
+        ..registerPopEntry(entry)
+        ..unregisterPopEntry(entry);
+    });
+  }
+
+  static void _runAfterFrame(VoidCallback callback) {
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => callback())
+      ..ensureVisualUpdate();
   }
 }
 
@@ -132,53 +190,8 @@ typedef _ViewPlace = ({
   bool impliesAppBarDismissal,
 });
 
-/// The entry of one page.
-///
-/// It's a [LocalHistoryEntry], which is what handles the back press, and also a
-/// [PopEntry] that never blocks anything. Flutter doesn't tell Android about
-/// changes in the local history, so on the first page of an app, Android's
-/// predictive back would close the app. It does when a [PopEntry] comes or
-/// goes, and then it takes the local history into account.
-class _PageBackEntry extends PopEntry<Object?> {
-  _PageBackEntry(
-    this._route, {
-    required this.impliesAppBarDismissal,
-    required VoidCallback onBack,
-  }) : _onBack = onBack;
-
-  final ModalRoute<Object?> _route;
-  final bool impliesAppBarDismissal;
-  final VoidCallback _onBack;
-
-  late final _historyEntry = LocalHistoryEntry(
-    impliesAppBarDismissal: impliesAppBarDismissal,
-    onRemove: _handleRemoved,
-  );
-
-  /// Whether [remove] is what removes the entry, and not a back press.
-  var _isRemoving = false;
-
+/// A [PopEntry] that never keeps the page from closing.
+class _IdlePopEntry extends PopEntry<Object?> {
   @override
   final canPopNotifier = const AlwaysStoppedAnimation(true);
-
-  void add() {
-    _route.addLocalHistoryEntry(_historyEntry);
-    _route.registerPopEntry(this);
-  }
-
-  /// Removes the entry without a back press.
-  void remove() {
-    _isRemoving = true;
-    _historyEntry.remove();
-  }
-
-  void _handleRemoved() {
-    if (_isRemoving) {
-      _route.unregisterPopEntry(this);
-      return;
-    }
-    // Flutter wouldn't tell Android now, while it handles the back press.
-    scheduleMicrotask(() => _route.unregisterPopEntry(this));
-    _onBack();
-  }
 }

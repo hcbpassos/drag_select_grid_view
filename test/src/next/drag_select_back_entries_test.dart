@@ -103,6 +103,29 @@ void main() {
     return pushPage(tester, page);
   }
 
+  /// Like [openPage], in an app that uses `Navigator.onPopPage`, as some
+  /// routing packages do.
+  Future<void> openPageWithOnPopPage(WidgetTester tester, Widget page) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NavigatorPopHandler(
+          onPopWithResult: (_) => navigatorKey.currentState!.maybePop(),
+          child: Navigator(
+            key: navigatorKey,
+            pages: [
+              const MaterialPage<void>(child: Text('home')),
+              MaterialPage<void>(child: page),
+            ],
+            // ignore: deprecated_member_use
+            onPopPage: (route, result) => route.didPop(result),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
   Future<void> pressBack(WidgetTester tester) async {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -229,26 +252,34 @@ void main() {
       await expectBackLeaves(tester);
     });
 
-    testWidgets("Can clear another controller of the page.", (tester) async {
-      createController({1});
-      final otherController = DragSelectController(selectedIndexes: {2});
-      controller.addListener(otherController.clear);
-      otherController.addListener(controller.clear);
-      await openPage(
-        tester,
-        Column(
+    for (final usesOnPopPage in [false, true]) {
+      testWidgets(
+          "Can clear another controller of the page"
+          "${usesOnPopPage ? ", with `Navigator.onPopPage`" : ""}.",
+          (tester) async {
+        createController({1});
+        final otherController = DragSelectController(selectedIndexes: {2});
+        controller.addListener(otherController.clear);
+        otherController.addListener(controller.clear);
+        final page = Column(
           children: [
             Expanded(child: createView(name: 'a')),
             Expanded(
               child: createView(name: 'b', otherController: otherController),
             ),
           ],
-        ),
-      );
-      await expectBackClears(tester);
-      expect(otherController.isSelecting, isFalse);
-      await expectBackLeaves(tester);
-    });
+        );
+        if (usesOnPopPage) {
+          await openPageWithOnPopPage(tester, page);
+        } else {
+          await openPage(tester, page);
+        }
+
+        await expectBackClears(tester);
+        expect(otherController.isSelecting, isFalse);
+        await expectBackLeaves(tester);
+      });
+    }
   });
 
   group("Leaving the selection by hand.", () {
@@ -369,6 +400,31 @@ void main() {
     await expectBackLeaves(tester);
   });
 
+  testWidgets("The app bar knows about a selection set while building.",
+      (tester) async {
+    final selection = ValueNotifier(<int>{});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(),
+          body: _Page(
+            selection,
+            (value) => _Callbacks(
+              onBuild: () => controller.selectedIndexes = value,
+              child: createView(),
+            ),
+          ),
+        ),
+      ),
+    );
+    selection.value = {1};
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
+    selection.value = {};
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsNothing);
+  });
+
   group("Several views on a page.", () {
     testWidgets("With one controller, one back press clears.", (tester) async {
       await openPage(
@@ -386,6 +442,27 @@ void main() {
       await expectBackClears(tester);
       expect(notifications, 2);
       await expectBackLeaves(tester);
+    });
+
+    testWidgets("With one controller, the page has a single entry.",
+        (tester) async {
+      createController({1});
+      await openPage(
+        tester,
+        Column(
+          children: [
+            Expanded(child: createView(name: 'a')),
+            Expanded(child: createView(name: 'b')),
+          ],
+        ),
+      );
+      // With nothing in between that could remove a second entry.
+      navigator(tester)
+        ..pop()
+        ..pop();
+      await tester.pumpAndSettle();
+      expect(controller.isSelecting, isFalse);
+      expect(find.text('home'), findsOneWidget);
     });
 
     testWidgets("One back press still clears after the first one is removed.",
@@ -536,6 +613,17 @@ void main() {
       await expectBackLeaves(tester);
     });
 
+    testWidgets("A controller that outlives it doesn't keep it.",
+        (tester) async {
+      createController({1});
+      final route = await openPage(tester, createView());
+      expect(controller.backEntries.pages, {route});
+      navigator(tester).removeRoute(route);
+      await tester.pumpAndSettle();
+      expect(controller.isSelecting, isTrue);
+      expect(controller.backEntries.pages, isEmpty);
+    });
+
     testWidgets("The app can dispose the controller with it.", (tester) async {
       createController({1});
       final route = await openPage(tester, createView());
@@ -675,6 +763,60 @@ void main() {
       expect(pops, [false]);
       expect(controller.selectedIndexes, {1});
       expect(notifications, 0);
+    });
+
+    testWidgets("It can clear the selection itself.", (tester) async {
+      createController({1});
+      await openPage(
+        tester,
+        PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) controller.clear();
+          },
+          child: createView(),
+        ),
+      );
+      await expectBackClears(tester);
+      expect(notifications, 1);
+    });
+
+    testWidgets("It can clear the selection itself, and then let the page go.",
+        (tester) async {
+      createController({1});
+      await openPage(
+        tester,
+        ListenableBuilder(
+          listenable: controller,
+          builder: (_, child) => PopScope(
+            canPop: !controller.isSelecting,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) controller.clear();
+            },
+            child: child!,
+          ),
+          child: createView(),
+        ),
+      );
+      await expectBackClears(tester);
+      expect(notifications, 1);
+      await expectBackLeaves(tester);
+    });
+
+    testWidgets("It can enter the selection mode.", (tester) async {
+      final route = await openPage(
+        tester,
+        PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) controller.enterSelectionMode();
+          },
+          child: createView(),
+        ),
+      );
+      await pressBack(tester);
+      expect(controller.isSelecting, isTrue);
+      expect(route.willHandlePopInternally, isTrue);
     });
 
     testWidgets("Back clears first if it only lets go while selecting.",
@@ -885,6 +1027,110 @@ void main() {
       await tester.pumpAndSettle();
       expect(handlesBack, isFalse);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    /// Opens a dialog over a view on the first page.
+    Future<void> openDialog(WidgetTester tester) async {
+      await tester.pumpWidget(MaterialApp(home: createView()));
+      showDialog<void>(
+        context: tester.element(find.byType(DragSelectView)),
+        builder: (_) => const Text('dialog'),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("The selection can end under a dialog.", (tester) async {
+      createController({1});
+      await openDialog(tester);
+      controller.clear();
+      await tester.pumpAndSettle();
+      expect(handlesBack, isTrue);
+
+      await pressBack(tester);
+      expect(find.text('dialog'), findsNothing);
+      expect(handlesBack, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets("The selection can start under a dialog.", (tester) async {
+      await openDialog(tester);
+      controller.enterSelectionMode();
+      await tester.pumpAndSettle();
+
+      await pressBack(tester);
+      expect(find.text('dialog'), findsNothing);
+      expect(handlesBack, isTrue);
+      await expectBackClears(tester);
+      expect(handlesBack, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets("Works on the first page of a nested navigator.",
+        (tester) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NavigatorPopHandler(
+            onPopWithResult: (_) => navigatorKey.currentState!.maybePop(),
+            child: Navigator(
+              key: navigatorKey,
+              onGenerateRoute: (_) =>
+                  MaterialPageRoute<void>(builder: (_) => createView()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(handlesBack, isNot(isTrue));
+      controller.enterSelectionMode();
+      await tester.pumpAndSettle();
+      expect(handlesBack, isTrue);
+
+      await expectBackClears(tester);
+      expect(handlesBack, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets("An app that handles the notification itself is told too.",
+        (tester) async {
+      final told = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: createView(),
+          onNavigationNotification: (notification) {
+            told.add(notification.canHandlePop);
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      told.clear();
+      controller.enterSelectionMode();
+      await tester.pumpAndSettle();
+      expect(told.toSet(), {true});
+
+      told.clear();
+      controller.clear();
+      await tester.pumpAndSettle();
+      expect(told.toSet(), {false});
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    for (final (name, createScope) in <(String, Widget Function(Widget))>[
+      ('PopScope', (child) => PopScope(canPop: false, child: child)),
+      (
+        'WillPopScope',
+        // ignore: deprecated_member_use
+        (child) => WillPopScope(onWillPop: () async => false, child: child),
+      ),
+    ]) {
+      testWidgets("A $name of the page still gets back after selecting.",
+          (tester) async {
+        await tester.pumpWidget(MaterialApp(home: createScope(createView())));
+        await tester.pumpAndSettle();
+        expect(handlesBack, isTrue);
+        controller.enterSelectionMode();
+        await tester.pumpAndSettle();
+        controller.clear();
+        await tester.pumpAndSettle();
+        expect(handlesBack, isTrue);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+    }
 
     testWidgets(
         "On a page that was opened, the gesture is off only while "
