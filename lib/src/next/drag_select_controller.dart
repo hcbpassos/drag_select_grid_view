@@ -199,6 +199,9 @@ class SelectionDrag {
   /// The last index the drag moved to, or null before the first step.
   int? _currentIndex;
 
+  /// The index of the last item the drag reached.
+  int get currentIndex => _currentIndex ?? _startIndex;
+
   /// Whether the drag still changes the selection.
   ///
   /// False after [end], and once the app changes the selection or another drag

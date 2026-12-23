@@ -1,3 +1,4 @@
+import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_item.dart';
@@ -71,6 +72,7 @@ void main() {
     List<DragSelectTrigger> dragTriggers = const [
       DragSelectTrigger.longPress(),
     ],
+    DragSelectAutoScroll autoScroll = const DragSelectAutoScroll.steady(),
     Widget? child,
   }) =>
       createApp(
@@ -80,6 +82,7 @@ void main() {
           tapBehavior: tapBehavior,
           dragBehavior: dragBehavior,
           dragTriggers: dragTriggers,
+          autoScroll: autoScroll,
           child: child ?? createGrid(),
         ),
       );
@@ -458,6 +461,8 @@ void main() {
     testWidgets("A pinned header hides the items behind it.", (tester) async {
       await tester.pumpWidget(
         createView(
+          // While it scrolls, a drag over the header goes on below it.
+          autoScroll: const DragSelectAutoScroll.steady(hotspotExtent: 0),
           child: CustomScrollView(
             slivers: [
               const PinnedHeaderSliver(

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'drag_select_scrollable.dart';
+
 /// The items a `DragSelectView` has built, with their indexes.
 ///
 /// Internal to the package: it must not be exported.
@@ -30,18 +32,18 @@ class DragSelectItems {
   ///
   /// Null if it's elsewhere, such as between two items. Must only be called
   /// when there's no item at [globalPosition].
-  int? findEndAt(Offset globalPosition) {
-    final visible = _indexes.entries.where((entry) => _isVisible(entry.key));
-    if (visible.isEmpty) return null;
-    final first = visible.reduce((a, b) => a.value <= b.value ? a : b);
-    final last = visible.reduce((a, b) => a.value >= b.value ? a : b);
+  ///
+  /// The first item only counts if it's before [currentIndex], where the drag
+  /// is. If it's after, the items in between were unloaded, as when a tall
+  /// header fills the view, and the drag didn't get to that item yet.
+  int? findEndAt(Offset globalPosition, {required int currentIndex}) {
+    final ends = _findVisibleEnds();
+    if (ends == null) return null;
+    final (:first, :last) = ends;
 
     // Items go from the first to the last one along the scrollable that has
     // both, whatever else scrolls inside it.
-    final scrollablesOfFirst = _scrollablesAround(first.key);
-    final scrollable = _scrollablesAround(last.key)
-        .where(scrollablesOfFirst.contains)
-        .firstOrNull;
+    final scrollable = _findScrollableOfBoth(first.key, last.key);
     final mainAxis = scrollable?.axisDirection ?? AxisDirection.down;
     final crossAxis = switch (axisDirectionToAxis(mainAxis)) {
       Axis.vertical => textDirectionToAxisDirection(
@@ -78,8 +80,67 @@ class DragSelectItems {
       return last.value;
     }
 
+    if (first.value >= currentIndex) return null;
     final firstMain = _spanAlong(mainAxis, _rectOf(first.key));
     return _isAtOrPast(firstMain.start, main) ? first.value : null;
+  }
+
+  /// The scrollables that can bring other items to where the one at [index] is,
+  /// from the closest to the item.
+  ///
+  /// The last one is the closest that has all the items, because what's between
+  /// it and the view, such as a [PageView] with the grid in one of its pages,
+  /// would move them all away. But if everything fits in that one, as in a grid
+  /// that shrinks to its items, it's what scrolls it along the same axis.
+  ///
+  /// A known limit: a [PageView] that also builds the pages next to the current
+  /// one, with items in them, has all the items, so it turns at its side edges.
+  ///
+  /// Empty if the item isn't built.
+  List<DragSelectScrollable> findScrollablesAround(int index) {
+    final item = _indexes.entries
+        .where((entry) => entry.value == index && _isVisible(entry.key))
+        .firstOrNull
+        ?.key;
+    final ends = _findVisibleEnds();
+    if (item == null || ends == null) return const [];
+
+    final scrollableOfAll =
+        _findScrollableOfBoth(ends.first.key, ends.last.key);
+    final scrollables = <DragSelectScrollable>[];
+    Axis? axisOfAll;
+    for (final state in _scrollablesAround(item)) {
+      final axis = axisDirectionToAxis(state.axisDirection);
+      if (axisOfAll != null && axis != axisOfAll) break;
+
+      final scrollable = DragSelectScrollable(state);
+      scrollables.add(scrollable);
+      if (state == scrollableOfAll) axisOfAll = axis;
+      if (axisOfAll != null && scrollable.overflows) break;
+    }
+    return scrollables;
+  }
+
+  /// Whether [scrollable] is still in the view, and not hidden.
+  bool isShown(ScrollableState scrollable) =>
+      scrollable.mounted && _isVisible(scrollable.context);
+
+  /// The first and the last of the visible items, or null if there's none.
+  ({MapEntry<BuildContext, int> first, MapEntry<BuildContext, int> last})?
+      _findVisibleEnds() {
+    final visible =
+        _indexes.entries.where((entry) => _isVisible(entry.key)).toList();
+    if (visible.isEmpty) return null;
+    return (
+      first: visible.reduce((a, b) => a.value <= b.value ? a : b),
+      last: visible.reduce((a, b) => a.value >= b.value ? a : b),
+    );
+  }
+
+  /// The closest scrollable that has both items, or null if there's none.
+  ScrollableState? _findScrollableOfBoth(BuildContext a, BuildContext b) {
+    final scrollablesOfA = _scrollablesAround(a);
+    return _scrollablesAround(b).where(scrollablesOfA.contains).firstOrNull;
   }
 
   /// The scrollables between [item] and the view, from the closest to the item.
@@ -104,17 +165,17 @@ class DragSelectItems {
     );
   }
 
-  /// Whether [item] is shown, instead of hidden by a widget such as
-  /// [Offstage], [SliverOffstage] or [IndexedStack], or kept alive after being
-  /// scrolled away.
+  /// Whether the widget at [context] is shown, instead of moved out of the view,
+  /// hidden by a widget such as [Offstage], [SliverOffstage] or [IndexedStack],
+  /// or kept alive after being scrolled away.
   ///
   /// Only looks inside the view: a whole page can start hidden, just until its
   /// transition begins.
-  bool _isVisible(BuildContext item) {
-    if (!Visibility.of(item)) return false;
+  bool _isVisible(BuildContext context) {
+    if (!Visibility.of(context)) return false;
 
     final viewObject = _view.findRenderObject();
-    RenderObject? object = item.findRenderObject();
+    RenderObject? object = context.findRenderObject();
     while (object != null && object != viewObject) {
       final parentData = object.parentData;
       if (parentData is KeepAliveParentDataMixin && parentData.keptAlive) {
@@ -124,7 +185,7 @@ class DragSelectItems {
       if (object is RenderSliverOffstage && object.offstage) return false;
       object = object.parent;
     }
-    return true;
+    return object == viewObject;
   }
 
   /// Checks the indexes once all items are built, because they may swap them,
