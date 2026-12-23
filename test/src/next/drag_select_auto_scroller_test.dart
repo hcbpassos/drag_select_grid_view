@@ -1648,6 +1648,25 @@ void main() {
         expect(scrollController.offset, inInclusiveRange(450, 500));
         await gesture.up();
       });
+
+      testWidgets("After either of them at full speed.", (tester) async {
+        Future<void> pumpPage({required bool enabled}) => pumpApp(
+              tester,
+              TickerMode(enabled: enabled, child: createLongView()),
+            );
+        await pumpPage(enabled: true);
+        final gesture = await drag(tester, to: _atBottom);
+        await pumpToFullSpeed(tester);
+        await tester.pump(const Duration(seconds: 10));
+        await expectFullSpeed(tester);
+
+        await pumpPage(enabled: false);
+        await tester.pump(const Duration(seconds: 10));
+        await pumpPage(enabled: true);
+        await pumpSteps(tester);
+        await expectFullSpeed(tester);
+        await gesture.up();
+      });
     });
 
     group("Skips nothing.", () {
