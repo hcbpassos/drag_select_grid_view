@@ -10,5 +10,6 @@ void main() {
     expect(create(), isNot(same(create())));
     expect(create(), create());
     expect(create().hashCode, create().hashCode);
+    expect(create(), isNot(const DragSelectTrigger.crossAxis()));
   });
 }
