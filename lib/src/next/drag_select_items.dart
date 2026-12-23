@@ -32,7 +32,11 @@ class DragSelectItems {
   ///
   /// Null if it's elsewhere, such as between two items. Must only be called
   /// when there's no item at [globalPosition].
-  int? findEndAt(Offset globalPosition) {
+  ///
+  /// The first item only counts if it's before [currentIndex], where the drag
+  /// is. If it's after, the items in between were unloaded, as when a tall
+  /// header fills the view, and the drag didn't get to that item yet.
+  int? findEndAt(Offset globalPosition, {required int currentIndex}) {
     final ends = _findVisibleEnds();
     if (ends == null) return null;
     final (:first, :last) = ends;
@@ -76,6 +80,7 @@ class DragSelectItems {
       return last.value;
     }
 
+    if (first.value >= currentIndex) return null;
     final firstMain = _spanAlong(mainAxis, _rectOf(first.key));
     return _isAtOrPast(firstMain.start, main) ? first.value : null;
   }
@@ -87,6 +92,9 @@ class DragSelectItems {
   /// it and the view, such as a [PageView] with the grid in one of its pages,
   /// would move them all away. But if everything fits in that one, as in a grid
   /// that shrinks to its items, it's what scrolls it along the same axis.
+  ///
+  /// A known limit: a [PageView] that also builds the pages next to the current
+  /// one, with items in them, has all the items, so it turns at its side edges.
   ///
   /// Empty if the item isn't built.
   List<DragSelectScrollable> findScrollablesAround(int index) {
@@ -101,16 +109,14 @@ class DragSelectItems {
         _findScrollableOfBoth(ends.first.key, ends.last.key);
     final scrollables = <DragSelectScrollable>[];
     Axis? axisOfAll;
-    var content = item;
     for (final state in _scrollablesAround(item)) {
       final axis = axisDirectionToAxis(state.axisDirection);
       if (axisOfAll != null && axis != axisOfAll) break;
 
-      final scrollable = DragSelectScrollable(state, content: content);
+      final scrollable = DragSelectScrollable(state);
       scrollables.add(scrollable);
       if (state == scrollableOfAll) axisOfAll = axis;
       if (axisOfAll != null && scrollable.overflows) break;
-      content = state.context;
     }
     return scrollables;
   }

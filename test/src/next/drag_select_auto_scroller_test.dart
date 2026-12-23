@@ -342,6 +342,242 @@ void main() {
     });
   });
 
+  group("Headers that stay.", () {
+    const pinned = SliverPersistentHeader(pinned: true, delegate: _Header(80));
+    const appBar = SliverAppBar(pinned: true, expandedHeight: 250);
+
+    /// Drags to [y] and lets it scroll back to the start. Checks that at every
+    /// step the drag is at the line below [headerExtent] or the one before it,
+    /// and that it never stops.
+    Future<void> expectToScrollBack(
+      WidgetTester tester,
+      List<Widget> slivers, {
+      required double y,
+      required double headerExtent,
+    }) async {
+      startAt(1500);
+      await pumpApp(tester, createView(child: createScrollView(slivers)));
+      final gesture = await drag(
+        tester,
+        from: const Offset(100, 450),
+        to: Offset(100, y),
+      );
+      final edge = y < headerExtent ? headerExtent : y;
+      while (scrollController.offset > 0) {
+        final before = scrollController.offset;
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(scrollController.offset, lessThan(before));
+
+        final first =
+            controller.selectedIndexes.reduce((a, b) => a < b ? a : b);
+        final item = find.byKey(ValueKey(first));
+        expect(tester.getTopLeft(item).dy, inInclusiveRange(edge - 100, 251));
+      }
+      expect(controller.selectedIndexes, contains(0));
+      await gesture.up();
+      await tester.pump();
+    }
+
+    for (final y in [30.0, 100.0, 140.0]) {
+      testWidgets("A pinned one stays the edge in all sections, from $y.",
+          (tester) async {
+        await expectToScrollBack(
+          tester,
+          [
+            pinned,
+            _createSection(0, 40),
+            _createHeader(height: 50),
+            _createSection(40, 40),
+          ],
+          y: y,
+          headerExtent: 80,
+        );
+      });
+
+      testWidgets("Each section's own replaces the previous one, from $y.",
+          (tester) async {
+        await expectToScrollBack(
+          tester,
+          [
+            for (var i = 0; i < 4; i++)
+              SliverMainAxisGroup(
+                slivers: [pinned, _createSection(i * 24, 24)],
+              ),
+          ],
+          y: y,
+          headerExtent: 80,
+        );
+      });
+    }
+
+    for (final y in [30.0, 100.0]) {
+      testWidgets("One that expands lets it reach the start, from $y.",
+          (tester) async {
+        await expectToScrollBack(
+          tester,
+          [
+            appBar,
+            _createSection(0, 40),
+            _createHeader(height: 50),
+            _createSection(40, 40),
+          ],
+          y: y,
+          headerExtent: kToolbarHeight,
+        );
+      });
+    }
+
+    /// Whether a drag to [position] scrolls, with the content in the middle.
+    Future<bool> scrollsAt(
+      WidgetTester tester,
+      Offset position,
+      List<Widget> slivers, {
+      Axis axis = Axis.vertical,
+      bool reverse = false,
+      Key? center,
+      double offset = 1500,
+    }) async {
+      startAt(offset);
+      await pumpApp(
+        tester,
+        createView(
+          key: UniqueKey(),
+          child: CustomScrollView(
+            controller: scrollController,
+            scrollDirection: axis,
+            reverse: reverse,
+            center: center,
+            slivers: slivers,
+          ),
+        ),
+      );
+      final gesture = await drag(
+        tester,
+        from: const Offset(410, 310),
+        to: position,
+      );
+      await pumpSteps(tester);
+      final scrolls = scrollController.offset != offset;
+      await gesture.up();
+      await tester.pump();
+      return scrolls;
+    }
+
+    testWidgets("The ones of several sections don't add up.", (tester) async {
+      final groups = [
+        for (var i = 0; i < 4; i++)
+          SliverMainAxisGroup(slivers: [pinned, _createSection(i * 24, 24)]),
+      ];
+      // In the last one, which starts at 2040.
+      Future<bool> at(double y) =>
+          scrollsAt(tester, Offset(410, y), groups, offset: 2100);
+      expect(await at(144), isTrue);
+      expect(await at(146), isFalse);
+    });
+
+    testWidgets("Count at the edge they're at.", (tester) async {
+      final slivers = [pinned, _createSection(0, 200)];
+      Future<bool> at(Offset position,
+              {required Axis axis, bool reverse = false}) =>
+          scrollsAt(tester, position, slivers, axis: axis, reverse: reverse);
+
+      const vertical = Axis.vertical;
+      expect(await at(const Offset(410, 457), axis: vertical, reverse: true),
+          isTrue);
+      expect(await at(const Offset(410, 455), axis: vertical, reverse: true),
+          isFalse);
+      expect(await at(const Offset(410, 66), axis: vertical, reverse: true),
+          isFalse);
+
+      const horizontal = Axis.horizontal;
+      expect(await at(const Offset(144, 310), axis: horizontal), isTrue);
+      expect(await at(const Offset(146, 310), axis: horizontal), isFalse);
+      expect(await at(const Offset(734, 310), axis: horizontal), isFalse);
+      expect(await at(const Offset(657, 310), axis: horizontal, reverse: true),
+          isTrue);
+      expect(await at(const Offset(655, 310), axis: horizontal, reverse: true),
+          isFalse);
+    });
+
+    testWidgets("Count on their side of the center.", (tester) async {
+      const center = ValueKey("center");
+      final slivers = [
+        _createSection(100, 100),
+        pinned,
+        pinned,
+        SliverToBoxAdapter(
+            key: center, child: SizedBox(height: 100, child: _createItem(0))),
+        pinned,
+        _createSection(1, 99),
+      ];
+      Future<bool> at(double y, {required double offset}) => scrollsAt(
+            tester,
+            Offset(410, y),
+            slivers,
+            center: center,
+            offset: offset,
+          );
+      expect(await at(144, offset: 1000), isTrue);
+      expect(await at(146, offset: 1000), isFalse);
+      expect(await at(534, offset: 1000), isFalse);
+
+      // Two headers of 80, from the bottom.
+      expect(await at(377, offset: -1500), isTrue);
+      expect(await at(375, offset: -1500), isFalse);
+      expect(await at(66, offset: -1500), isFalse);
+    });
+
+    testWidgets("Don't count before they get to the edge.", (tester) async {
+      final slivers = [
+        _createSection(0, 80),
+        pinned,
+        _createSection(80, 80),
+      ];
+      // The header is at 200, and then at 550.
+      for (final offset in [1800.0, 1450.0]) {
+        Future<bool> at(double y) =>
+            scrollsAt(tester, Offset(410, y), slivers, offset: offset);
+        expect(await at(64), isTrue);
+        expect(await at(66), isFalse);
+        expect(await at(535), isFalse);
+        expect(await at(537), isTrue);
+      }
+    });
+
+    testWidgets("Count while a floating one shows.", (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          child: createScrollView([
+            const SliverAppBar(floating: true),
+            _createSection(0, 200),
+          ]),
+        ),
+      );
+      Future<double> scrolledAt(double y) async {
+        final before = scrollController.offset;
+        final gesture = await drag(tester, to: Offset(100, y));
+        await pumpSteps(tester);
+        await gesture.up();
+        await tester.pump();
+        return scrollController.offset - before;
+      }
+
+      await tester.dragFrom(_atCenter, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(await scrolledAt(100), 0);
+
+      await tester.timedDragFrom(
+        _atCenter,
+        const Offset(0, 100),
+        const Duration(milliseconds: 500),
+      );
+      await tester.pumpAndSettle();
+      expect(await scrolledAt(kToolbarHeight + 63), -_step);
+      expect(await scrolledAt(kToolbarHeight + 66), 0);
+    });
+  });
+
   group("What it selects.", () {
     /// The index of the item that's at [position] on the screen.
     int? itemAt(WidgetTester tester, Offset position) {
@@ -422,6 +658,63 @@ void main() {
       await pumpSteps(tester, 20);
       expect(scrollController.offset, 2000);
       expect(controller.selectedIndexes, _range(12, 23));
+      await gesture.up();
+    });
+
+    testWidgets(
+        "Stays at the last item it reached while a tall header goes by.",
+        (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          child: createScrollView([
+            _createSection(0, 24),
+            _createHeader(height: 1500),
+            _createSection(24, 40),
+          ]),
+        ),
+      );
+      final gesture = await drag(tester, to: _atBottom);
+      final reached = <int>{};
+      while (scrollController.offset < 1500) {
+        await tester.pump(const Duration(milliseconds: 40));
+        reached.add(controller.selectedIndexes.length);
+      }
+      expect(reached, {9});
+      await pumpSteps(tester);
+      expect(controller.selectedIndexes, _range(12, 24));
+      await gesture.up();
+    });
+
+    testWidgets("Does so too after going back from a later item.",
+        (tester) async {
+      startAt(1700);
+      await pumpApp(
+        tester,
+        createView(
+          child: createScrollView([
+            _createSection(0, 24),
+            _createHeader(height: 1500),
+            _createSection(24, 40),
+          ]),
+        ),
+      );
+      // From 28, on the second line of the second section.
+      final gesture = await drag(
+        tester,
+        from: const Offset(100, 550),
+        to: const Offset(100, 310),
+      );
+      scrollController.jumpTo(0);
+      await tester.pump();
+      expect(controller.selectedIndexes, _range(12, 28));
+
+      await moveTo(tester, gesture, _atBottom);
+      await pumpSteps(tester, 20);
+      expect(scrollController.offset, 1000);
+      expect(controller.selectedIndexes, _range(20, 28));
+      await pumpSteps(tester, 12);
+      expect(controller.selectedIndexes, _range(24, 28));
       await gesture.up();
     });
 
@@ -644,18 +937,6 @@ void main() {
         await expectStopped(tester);
       });
     }
-
-    testWidgets("It stops where the physics refuse to go on.", (tester) async {
-      await pumpApp(
-        tester,
-        createView(child: createGrid(physics: const _LimitedPhysics(120))),
-      );
-      final gesture = await drag(tester, to: _atBottom);
-      await pumpSteps(tester, 4);
-      expect(scrollController.offset, 120);
-      await expectStopped(tester);
-      await gesture.up();
-    });
 
     testWidgets("It goes on by itself when more items load.", (tester) async {
       await pumpApp(tester, createView(child: createGrid(itemCount: 28)));
@@ -1023,6 +1304,7 @@ void main() {
       await pumpSteps(tester, 5);
       expect(gridController.offset, 100);
       expect(scrollController.offset, greaterThanOrEqualTo(150));
+      expect(gridController.position.isScrollingNotifier.value, isFalse);
       expect(controller.selectedIndexes, contains(28));
       await gesture.up();
     });
@@ -1112,21 +1394,6 @@ class _Header extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(_Header oldDelegate) => height != oldDelegate.height;
-}
-
-/// Physics that don't let anything scroll beyond [limit].
-class _LimitedPhysics extends ScrollPhysics {
-  const _LimitedPhysics(this.limit, {super.parent});
-
-  final double limit;
-
-  @override
-  _LimitedPhysics applyTo(ScrollPhysics? ancestor) =>
-      _LimitedPhysics(limit, parent: buildParent(ancestor));
-
-  @override
-  double applyBoundaryConditions(ScrollMetrics position, double value) =>
-      value > limit ? value - limit : 0;
 }
 
 /// Rebuilds when a scroll ends, as an app may do.

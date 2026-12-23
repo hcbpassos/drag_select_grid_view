@@ -153,8 +153,7 @@ class DragSelectAutoScroller {
       final activity = _AutoScrollActivity(delegate, scrollable: scrollable);
       _activity = activity;
       position.beginActivity(activity);
-      // A listener may have reacted to the start by scrolling.
-      return !activity.isDisposed;
+      return true;
     }
     return false;
   }

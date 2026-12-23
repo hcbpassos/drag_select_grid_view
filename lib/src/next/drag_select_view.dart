@@ -210,7 +210,8 @@ class _DragSelectViewState extends State<DragSelectView>
     final finger = _finger;
     if (drag == null || finger == null || !drag.isActive) return;
 
-    final index = _findItemAt(finger) ?? _items.findEndAt(finger);
+    final index = _findItemAt(finger) ??
+        _items.findEndAt(finger, currentIndex: drag.currentIndex);
     if (index != null) drag.moveTo(index, canSelect: widget.canSelect);
     _autoScroller.follow(drag, finger);
     if (index != null) return;
@@ -239,7 +240,6 @@ class _DragSelectViewState extends State<DragSelectView>
   /// The app may scroll during a drag too, and more items may load at the end.
   bool _handleNotification(Notification notification) {
     if (notification is ScrollUpdateNotification ||
-        notification is ScrollEndNotification ||
         notification is ScrollMetricsNotification) {
       _followFingerAfterLayout();
     }

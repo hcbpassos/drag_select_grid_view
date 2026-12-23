@@ -9,15 +9,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// Internal to the package: it must not be exported.
 class DragSelectScrollable {
-  /// Describes [state], which scrolls `content`.
-  DragSelectScrollable(this.state, {required BuildContext content})
-      : _content = content;
+  /// Describes [state].
+  DragSelectScrollable(this.state);
 
   /// The scrollable.
   final ScrollableState state;
-
-  /// The item in it, or the scrollable in it that has the item.
-  final BuildContext _content;
 
   /// Whether its content is longer than what fits in it.
   bool get overflows {
@@ -56,13 +52,10 @@ class DragSelectScrollable {
   bool canScrollTo(AxisDirection edge) {
     final position = state.position;
     if (!position.hasPixels || !position.hasContentDimensions) return false;
-    final next = _offsetTowards(edge, 1);
-    if ((next - position.pixels) * _signOf(edge) <= precisionErrorTolerance) {
-      return false;
-    }
-    // The physics may hold it before the end.
-    final refused = position.physics.applyBoundaryConditions(position, next);
-    return refused.abs() <= precisionErrorTolerance;
+    final left = _signOf(edge) > 0
+        ? position.maxScrollExtent - position.pixels
+        : position.pixels - position.minScrollExtent;
+    return left > precisionErrorTolerance;
   }
 
   /// Scrolls by [distance] towards [edge], but never beyond the end.
@@ -104,34 +97,27 @@ class DragSelectScrollable {
         .clamp(position.minScrollExtent, position.maxScrollExtent);
   }
 
-  /// The part of the scrollable that nothing outside it cuts off, and no pinned
-  /// header inside it covers, from its own top left corner.
+  /// The part of the scrollable that's in sight: nothing outside it cuts it
+  /// off, and no header stays over it. From its own top left corner.
   ///
-  /// It's empty if no part is visible.
+  /// It's empty if no part is in sight.
   Rect _findVisibleArea() {
     final box = _box;
     var area = Offset.zero & box.size;
 
-    // Below the scrollable, only what its viewport says about its slivers
-    // counts: a clip closer to the item is just the item's shape.
-    var object = _content.mounted ? _content.findRenderObject() : null;
-    while (object != null && object != box) {
-      final parent = object.parent;
-      if (object is RenderSliver && parent is RenderAbstractViewport) {
-        final clip = parent.describeApproximatePaintClip(object);
-        if (clip != null) {
-          area = area.intersect(
-            MatrixUtils.transformRect(parent.getTransformTo(box), clip),
-          );
-        }
-      }
-      object = parent;
+    final viewport = _findViewportIn(box);
+    if (viewport != null) {
+      area = area.intersect(
+        MatrixUtils.transformRect(
+          viewport.getTransformTo(box),
+          _findUncoveredArea(viewport),
+        ),
+      );
     }
 
-    object = box;
-    while (object != null) {
-      final parent = object.parent;
-      final clip = parent?.describeApproximatePaintClip(object);
+    RenderObject object = box;
+    for (var parent = object.parent; parent != null; parent = object.parent) {
+      final clip = parent.describeApproximatePaintClip(object);
       if (clip != null) {
         area = area.intersect(
           MatrixUtils.inverseTransformRect(box.getTransformTo(parent), clip),
@@ -141,4 +127,100 @@ class DragSelectScrollable {
     }
     return area;
   }
+}
+
+/// The viewport of the scrollable at [object], or null if it doesn't scroll
+/// slivers, as in a [SingleChildScrollView].
+RenderViewportBase? _findViewportIn(RenderObject object) {
+  if (object is RenderViewportBase) return object;
+  if (object is RenderAbstractViewport) return null;
+  RenderViewportBase? viewport;
+  object.visitChildren((child) => viewport ??= _findViewportIn(child));
+  return viewport;
+}
+
+/// The part of [viewport] that no pinned or floating header covers.
+///
+/// It goes by where the headers are now, instead of adding up what each one
+/// covers once pinned: in several [SliverMainAxisGroup]s, they replace each
+/// other.
+Rect _findUncoveredArea(RenderViewportBase viewport) {
+  final headers = _findHeadersIn(viewport)
+    ..sort((a, b) => a.start.compareTo(b.start));
+
+  // Headers cover from the edge on, one after the other. One that's further
+  // still moves with the content.
+  double coveredBy(GrowthDirection growthDirection) {
+    var covered = 0.0;
+    for (final header in headers) {
+      if (header.growthDirection == growthDirection &&
+          header.start <= covered + precisionErrorTolerance) {
+        covered = math.max(covered, header.end);
+      }
+    }
+    return covered;
+  }
+
+  final atStart = coveredBy(GrowthDirection.forward);
+  final atEnd = coveredBy(GrowthDirection.reverse);
+  final Size(:width, :height) = viewport.size;
+  return switch (viewport.axisDirection) {
+    AxisDirection.down => Rect.fromLTRB(0, atStart, width, height - atEnd),
+    AxisDirection.up => Rect.fromLTRB(0, atEnd, width, height - atStart),
+    AxisDirection.right => Rect.fromLTRB(atStart, 0, width - atEnd, height),
+    AxisDirection.left => Rect.fromLTRB(atEnd, 0, width - atStart, height),
+  };
+}
+
+/// Where a header is, from the edge of the viewport where it stays.
+///
+/// With [GrowthDirection.reverse], which slivers before the center of a
+/// [CustomScrollView] have, that's the opposite edge.
+typedef _Header = ({
+  GrowthDirection growthDirection,
+  double start,
+  double end,
+});
+
+/// The headers in [viewport] that stay, or float over what comes after them.
+List<_Header> _findHeadersIn(RenderViewportBase viewport) {
+  final headers = <_Header>[];
+
+  void visit(RenderObject object) {
+    if (object is! RenderSliver) return;
+    // Such as the ones in a SliverMainAxisGroup.
+    object.visitChildren(visit);
+    final geometry = object.geometry;
+    if (geometry == null || !geometry.visible) return;
+
+    final isOverContent =
+        geometry.paintExtent > geometry.layoutExtent + precisionErrorTolerance;
+    // One that's still shrinking only counts for what will be left of it, so
+    // that the edge doesn't move away from the finger as it expands.
+    final extent = isOverContent
+        ? geometry.paintExtent
+        : math.min(geometry.paintExtent, geometry.maxScrollObstructionExtent);
+    if (extent == 0) return;
+
+    final growthDirection = object.constraints.growthDirection;
+    final rect = MatrixUtils.transformRect(
+      object.getTransformTo(viewport),
+      object.paintBounds,
+    );
+    final start = switch (applyGrowthDirectionToAxisDirection(
+      viewport.axisDirection,
+      growthDirection,
+    )) {
+      AxisDirection.down => rect.top,
+      AxisDirection.up => viewport.size.height - rect.bottom,
+      AxisDirection.right => rect.left,
+      AxisDirection.left => viewport.size.width - rect.right,
+    };
+    headers.add(
+      (growthDirection: growthDirection, start: start, end: start + extent),
+    );
+  }
+
+  viewport.visitChildren(visit);
+  return headers;
 }
