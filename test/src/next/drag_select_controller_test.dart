@@ -456,6 +456,36 @@ void main() {
         expect(controller.selectedIndexes, {2, 4, 5});
       });
 
+      test("Is asked again only about items it pulled back from.", () {
+        final asked = <int>[];
+        bool canSelect(int index) {
+          asked.add(index);
+          return index != 6;
+        }
+
+        List<int> takeAsked() {
+          final taken = [...asked];
+          asked.clear();
+          return taken;
+        }
+
+        final drag = startDrag(5, canSelect: canSelect);
+        expect(takeAsked(), [5]);
+        drag.moveTo(7, canSelect: canSelect);
+        expect(takeAsked(), [6, 7]);
+        drag.moveTo(6, canSelect: canSelect);
+        expect(takeAsked(), isEmpty);
+        drag.moveTo(8, canSelect: canSelect);
+        expect(takeAsked(), [7, 8]);
+        // The other way, all but the start are new.
+        drag.moveTo(4, canSelect: canSelect);
+        expect(takeAsked(), [4]);
+        expect(controller.selectedIndexes, {4, 5});
+        drag.moveTo(7, canSelect: canSelect);
+        expect(takeAsked(), [6, 7]);
+        expect(controller.selectedIndexes, {5, 7});
+      });
+
       test("Skips refused items, also the one it starts on.", () {
         bool canSelect(int index) => index.isOdd;
         startDrag(2, canSelect: canSelect).moveTo(5, canSelect: canSelect);
