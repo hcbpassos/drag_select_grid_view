@@ -1,3 +1,5 @@
+import 'dart:ui' show GestureSettings;
+
 import 'package:drag_select_grid_view/src/next/drag_select_auto_scroll.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_controller.dart';
 import 'package:drag_select_grid_view/src/next/drag_select_drag.dart';
@@ -720,6 +722,26 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text("Next page"), findsOneWidget);
       expect(controller.selectedIndexes, isEmpty);
+    });
+
+    testWidgets("Starts as soon as the page would, on a device that says when.",
+        (tester) async {
+      // Shorter than the default of Flutter, as many Android devices have it.
+      tester.view.gestureSettings = GestureSettings(
+        physicalTouchSlop: 8 * tester.view.devicePixelRatio,
+      );
+      addTearDown(tester.view.reset);
+      await pumpView(tester, PageView(children: [createView(), nextPage]));
+      await select(tester, {0});
+      final gesture = await tester.startGesture(tester.getCenter(_item(7)));
+      // Little by little: a long move is enough for both.
+      for (var i = 0; i < 120; i++) {
+        await gesture.moveBy(const Offset(-5, 0));
+      }
+      await release(tester, gesture);
+      await tester.pumpAndSettle();
+      expect(controller.selectedIndexes, {0, 4, 5, 6, 7});
+      expect(find.text("Next page"), findsNothing);
     });
 
     testWidgets("Works the same in a TabBarView.", (tester) async {
