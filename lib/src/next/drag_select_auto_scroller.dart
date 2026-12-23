@@ -48,6 +48,18 @@ class DragSelectAutoScroller {
 
   _AutoScrollActivity? _activity;
 
+  /// The scroll that's going on, or null if there's none.
+  ///
+  /// When any part of it changes, another scroll starts.
+  ({
+    ScrollableState scrollable,
+    AxisDirection edge,
+    DragSelectAutoScroll autoScroll,
+  })? _scroll;
+
+  /// How long [_scroll] has been going on, without what [_longestStep] cut.
+  var _scrollTime = Duration.zero;
+
   /// Starts or stops scrolling, now that the finger of [drag] is at
   /// [globalPosition], or that something changed under it.
   void follow(SelectionDrag drag, Offset globalPosition) {
@@ -89,6 +101,7 @@ class DragSelectAutoScroller {
     _ticker.stop();
     _activity?.end();
     _activity = null;
+    _scroll = null;
   }
 
   void _handleTick(Duration elapsed) {
@@ -101,11 +114,22 @@ class DragSelectAutoScroller {
       _pause();
       return;
     }
-    if (!_beginActivityOn(target.scrollable.state)) return;
+    final (:scrollable, :edge) = target;
+    if (!_beginActivityOn(scrollable.state)) {
+      _scroll = null;
+      return;
+    }
 
-    final distance =
-        autoScroll.speed * step.inMicroseconds / Duration.microsecondsPerSecond;
-    if (target.scrollable.scrollTo(target.edge, distance)) _onScroll();
+    final scroll =
+        (scrollable: scrollable.state, edge: edge, autoScroll: autoScroll);
+    if (scroll != _scroll) {
+      _scroll = scroll;
+      _scrollTime = Duration.zero;
+    }
+    final before = autoScroll.distanceAfter(_scrollTime);
+    _scrollTime += step;
+    final distance = autoScroll.distanceAfter(_scrollTime) - before;
+    if (scrollable.scrollTo(edge, distance)) _onScroll();
   }
 
   /// What to scroll and which way, or null if there's nothing to scroll.
