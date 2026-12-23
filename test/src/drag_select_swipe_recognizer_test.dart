@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 const _longPress = DragSelectTrigger.longPress();
 const _crossAxis = DragSelectTrigger.crossAxis();
+const _crossAxisWhenSelecting =
+    DragSelectTrigger.crossAxis(onlyWhenSelecting: true);
 
 /// The items are found by this key, whatever they show.
 Finder _item(int index) => find.byKey(ValueKey(index));
@@ -54,6 +56,7 @@ void main() {
 
   /// Has only [DragSelectTrigger.crossAxis] by default.
   Widget createView({
+    bool Function(int)? canSelect,
     DragSelectDrag dragBehavior = const DragSelectDrag.select(),
     List<DragSelectTrigger> dragTriggers = const [_crossAxis],
     DragSelectAutoScroll autoScroll = const DragSelectAutoScroll.steady(),
@@ -61,6 +64,7 @@ void main() {
   }) =>
       DragSelectView(
         controller: controller,
+        canSelect: canSelect,
         dragBehavior: dragBehavior,
         dragTriggers: dragTriggers,
         autoScroll: autoScroll,
@@ -226,8 +230,90 @@ void main() {
       expect(controller.selectedIndexes, {0, 1, 2, 3});
     });
 
-    testWidgets("Does nothing while not selecting.", (tester) async {
+    testWidgets("Starts a selection.", (tester) async {
       await pumpView(tester, createView());
+      final gesture = await swipe(tester, from: 1, to: 2);
+      expect(controller.selectedIndexes, {1, 2});
+      await moveToItem(tester, gesture, 7);
+      await moveToItem(tester, gesture, 3);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {1, 2, 3});
+      expect(controller.hasActiveDrag, isFalse);
+    });
+
+    testWidgets("Starts one next to a long press, whichever comes first.",
+        (tester) async {
+      await pumpView(
+        tester,
+        createView(dragTriggers: const [_longPress, _crossAxis]),
+      );
+      // Too short for a long press.
+      var gesture = await tester.startGesture(tester.getCenter(_item(0)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await moveToItem(tester, gesture, 1);
+      expect(controller.selectedIndexes, {0, 1});
+      await tester.pump(const Duration(seconds: 1));
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {0, 1});
+
+      controller.clear();
+      await tester.pump();
+      gesture = await longPressItem(tester, 0);
+      expect(controller.selectedIndexes, {0});
+      await moveToItem(tester, gesture, 1);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {0, 1});
+    });
+
+    for (final trigger in [_longPress, _crossAxis]) {
+      testWidgets(
+          "If canSelect refuses the first item, the drag goes on, with "
+          "${trigger == _longPress ? "a long press" : "a swipe"}.",
+          (tester) async {
+        await pumpView(
+          tester,
+          createView(canSelect: (i) => i > 1, dragTriggers: [trigger]),
+        );
+        final TestGesture gesture;
+        if (trigger == _longPress) {
+          gesture = await longPressItem(tester, 0);
+        } else {
+          gesture = await tester.startGesture(tester.getCenter(_item(0)));
+          await gesture.moveBy(const Offset(40, 0));
+          await tester.pump();
+        }
+        expect(controller.isSelecting, isFalse);
+        expect(controller.hasActiveDrag, isTrue);
+        await moveToItem(tester, gesture, 1);
+        expect(controller.isSelecting, isFalse);
+        await moveToItem(tester, gesture, 3);
+        expect(controller.selectedIndexes, {2, 3});
+        await moveToItem(tester, gesture, 1);
+        expect(controller.isSelecting, isFalse);
+        await release(tester, gesture);
+        expect(controller.hasActiveDrag, isFalse);
+      });
+    }
+
+    testWidgets("Twice, it works whenever either allows it.", (tester) async {
+      for (final dragTriggers in const [
+        [_crossAxis, _crossAxisWhenSelecting],
+        [_crossAxisWhenSelecting, _crossAxis],
+      ]) {
+        await pumpView(tester, createView(dragTriggers: dragTriggers));
+        controller.clear();
+        await tester.pump();
+        await release(tester, await swipe(tester, from: 1, to: 2));
+        expect(controller.selectedIndexes, {1, 2});
+      }
+    });
+
+    testWidgets("With onlyWhenSelecting, does nothing while not selecting.",
+        (tester) async {
+      await pumpView(
+        tester,
+        createView(dragTriggers: const [_crossAxisWhenSelecting]),
+      );
       final gesture = await swipe(tester, from: 0, to: 1);
       // Not even if that changes on the way.
       controller.enterSelectionMode();
@@ -358,10 +444,12 @@ void main() {
           for (var i = 0; i < reached; i++) 4 + i,
         });
 
-        await release(tester, gesture);
+        // It slows down, and selects nothing more.
         final pixels = position.pixels;
-        await tester.pump(const Duration(seconds: 1));
-        expect(position.pixels, pixels);
+        await release(tester, gesture);
+        await tester.pumpAndSettle();
+        expect(position.pixels, moreOrLessEquals(pixels + 75));
+        expect(controller.selectedIndexes, hasLength(reached));
       });
     }
   });
@@ -457,7 +545,12 @@ void main() {
         (tester) async {
       await pumpView(
         tester,
-        PageView(children: [createView(), const Text("Next page")]),
+        PageView(
+          children: [
+            createView(dragTriggers: const [_crossAxisWhenSelecting]),
+            const Text("Next page"),
+          ],
+        ),
       );
       await select(tester, {0});
       final gesture = await tester.startGesture(tester.getCenter(_item(3)));
@@ -469,6 +562,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.selectedIndexes, isEmpty);
       expect(find.text("Next page"), findsOneWidget);
+    });
+
+    testWidgets(
+        "With onlyWhenSelecting, unselecting everything doesn't end it.",
+        (tester) async {
+      await pumpView(
+        tester,
+        createView(
+          dragBehavior: const DragSelectDrag.selectOrUnselect(),
+          dragTriggers: const [_crossAxisWhenSelecting],
+        ),
+      );
+      await select(tester, {1, 2});
+      final gesture = await swipe(tester, from: 1, to: 2);
+      expect(controller.isSelecting, isFalse);
+      await moveToItem(tester, gesture, 1);
+      expect(controller.selectedIndexes, {2});
+      await release(tester, gesture);
+      expect(controller.hasActiveDrag, isFalse);
+    });
+
+    testWidgets("Changing onlyWhenSelecting applies from the next drag on.",
+        (tester) async {
+      await pumpView(tester, createView());
+      var gesture = await swipe(tester, from: 1, to: 2);
+      await pumpView(
+        tester,
+        createView(dragTriggers: const [_crossAxisWhenSelecting]),
+      );
+      await moveToItem(tester, gesture, 3);
+      expect(controller.selectedIndexes, {1, 2, 3});
+      controller.clear();
+      await tester.pump();
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+
+      // Between coming down and moving, too.
+      gesture = await tester.startGesture(tester.getCenter(_item(1)));
+      await pumpView(tester, createView());
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+
+      gesture = await tester.startGesture(tester.getCenter(_item(1)));
+      await pumpView(
+        tester,
+        createView(dragTriggers: const [_crossAxisWhenSelecting]),
+      );
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+      expect(controller.hasActiveDrag, isFalse);
     });
 
     testWidgets("Removing the view ends the drag.", (tester) async {
@@ -698,12 +844,26 @@ void main() {
   group("Inside a PageView.", () {
     const nextPage = Center(child: Text("Next page"));
 
-    testWidgets("A swipe over items turns the page only while not selecting.",
+    testWidgets("A swipe over items never turns the page.", (tester) async {
+      await pumpView(tester, PageView(children: [createView(), nextPage]));
+      await release(tester, await swipe(tester, from: 7, to: 4));
+      await tester.pumpAndSettle();
+      expect(find.text("Next page"), findsNothing);
+      expect(controller.selectedIndexes, {4, 5, 6, 7});
+    });
+
+    testWidgets("With onlyWhenSelecting, it does while not selecting.",
         (tester) async {
       await pumpView(
         tester,
         PageView(
-          children: [createView(child: _createGrid(itemCount: 40)), nextPage],
+          children: [
+            createView(
+              dragTriggers: const [_crossAxisWhenSelecting],
+              child: _createGrid(itemCount: 40),
+            ),
+            nextPage,
+          ],
         ),
       );
       await select(tester, {0});
@@ -745,7 +905,12 @@ void main() {
         tester,
         DefaultTabController(
           length: 2,
-          child: TabBarView(children: [createView(), nextPage]),
+          child: TabBarView(
+            children: [
+              createView(dragTriggers: const [_crossAxisWhenSelecting]),
+              nextPage,
+            ],
+          ),
         ),
       );
       await select(tester, {0});
@@ -817,6 +982,65 @@ void main() {
       await release(tester, await swipe(tester, from: 3, to: 2));
       expect(controller.selectedIndexes, {0, 2, 3});
     });
+  });
+
+  group("Other swipes around the view.", () {
+    for (final trigger in [_crossAxis, _crossAxisWhenSelecting]) {
+      final isAlways = trigger == _crossAxis;
+      final name = isAlways ? "crossAxis" : "crossAxis while selecting";
+
+      testWidgets("`$name` and a Dismissible.", (tester) async {
+        var dismissals = 0;
+        await pumpView(
+          tester,
+          Dismissible(
+            key: const ValueKey("dismissible"),
+            confirmDismiss: (_) async {
+              dismissals++;
+              return false;
+            },
+            child: createView(dragTriggers: [trigger]),
+          ),
+        );
+        await tester.drag(_item(0), const Offset(600, 0));
+        await tester.pumpAndSettle();
+        expect(dismissals, isAlways ? 0 : 1);
+        expect(controller.selectedIndexes, isAlways ? {0, 1, 2, 3} : isEmpty);
+
+        await select(tester, {5});
+        await tester.drag(_item(0), const Offset(600, 0));
+        await tester.pumpAndSettle();
+        expect(dismissals, isAlways ? 0 : 1);
+        expect(controller.selectedIndexes, {0, 1, 2, 3, 5});
+      });
+
+      testWidgets("`$name` leaves the back swipe of iOS to the page.",
+          (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.iOS),
+            home: const Text("First page"),
+          ),
+        );
+        tester.state<NavigatorState>(find.byType(Navigator)).push(
+              MaterialPageRoute<void>(
+                builder: (_) => createView(dragTriggers: [trigger]),
+              ),
+            );
+        await tester.pumpAndSettle();
+        expect(find.text("First page"), findsNothing);
+
+        final gesture = await tester.startGesture(const Offset(5, 50));
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(const Offset(50, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.text("First page"), findsOneWidget);
+        expect(controller.selectedIndexes, isEmpty);
+      });
+    }
   });
 
   group("What's inside the view.", () {

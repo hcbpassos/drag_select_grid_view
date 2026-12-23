@@ -183,23 +183,26 @@ See the [example](https://github.com/hcbpassos/drag_select_grid_view/blob/master
 `dragTriggers` is a list, so you can have both, one or none:
 
 - `DragSelectTrigger.longPress()`, the default: long-press an item, then drag.
-- `DragSelectTrigger.crossAxis()`: while selecting, swipe across the scroll direction, which is sideways in a grid that scrolls up and down. Swiping along it still scrolls.
+- `DragSelectTrigger.crossAxis()`: swipe across the scroll direction, which is sideways in a grid that scrolls up and down. It selects right away. Swiping along the scroll direction still scrolls.
+
+A drag selects, so either of them can start a selection. With `onlyWhenSelecting: true`, a trigger does nothing while the user isn't selecting, and the gesture is left to your app. Here, a long press starts selecting, and from then on a sideways swipe selects more:
 
 ```dart
 DragSelectView(
   controller: controller,
   dragTriggers: const [
     DragSelectTrigger.longPress(),
-    DragSelectTrigger.crossAxis(),
+    DragSelectTrigger.crossAxis(onlyWhenSelecting: true),
   ],
   child: grid,
 )
 ```
 
-Without `longPress()`, long presses are yours, for example to reorder the items. Put your handler around the `DragSelectItem`, so that it works while selecting too, and give the user another way to start selecting, such as a "Select" button.
+If no trigger can start a selection, give the user another way, such as a "Select" button.
 
-With `crossAxis()`:
-- A `TabBarView` or `PageView` around the view doesn't turn when the user swipes over the items while selecting. It does when they swipe where there's no item.
+Your app may use the same gestures. This is who gets them:
+- **Long presses:** your handler around a `DragSelectItem` always goes first. One inside its `builder` goes first while a tap wouldn't select, so not while selecting. One around the `DragSelectView` only gets what `longPress()` doesn't take. To keep all long presses for yourself, for example to reorder the items, leave `longPress()` out.
+- **Sideways swipes:** `crossAxis()` goes before what's around the `DragSelectView`. So a `TabBarView` or `PageView` there doesn't turn when the user swipes over the items. It does when they swipe where there's no item. With `onlyWhenSelecting: true`, it also does while not selecting. What's inside the view goes first, such as a `Dismissible` around an item.
 - If your app lets the mouse drag to scroll (`dragDevices`), a slanted drag with the mouse scrolls instead of selecting.
 
 ## Auto-scroll
@@ -209,15 +212,24 @@ Dragging near an edge scrolls, and the selection follows. It needs no `ScrollCon
 - `DragSelectAutoScroll.steady()`, the default, always goes at the same speed.
 - `DragSelectAutoScroll.accelerating()` goes faster the longer the finger stays at the edge. It suits long lists.
 
-Both take a `hotspotExtent`: how close to the edge the finger has to be. It's 64 by default, and 0 turns auto-scroll off.
+| Parameter | Default | |
+|---|---|---|
+| `hotspotExtent` | 64 | How close to the edge the finger has to be. 0 turns auto-scroll off. |
+| `speed` | 500 | How fast it scrolls, in logical pixels per second. With `accelerating()`, it's the speed at the start. |
+| `maxSpeed` | 2000 | How fast `accelerating()` gets, about 5 seconds after it started. |
 
 ```dart
 DragSelectView(
   controller: controller,
-  autoScroll: const DragSelectAutoScroll.accelerating(hotspotExtent: 96),
+  autoScroll: const DragSelectAutoScroll.accelerating(
+    hotspotExtent: 96,
+    maxSpeed: 3000,
+  ),
   child: grid,
 )
 ```
+
+When the finger leaves the edge or is lifted, the scroll slows down and stops within a third of a second. The selection follows the finger until it's lifted, and doesn't change after that. A touch stops the scroll sooner.
 
 ## The back button
 

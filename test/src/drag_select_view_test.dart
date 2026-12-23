@@ -943,6 +943,227 @@ void main() {
     });
   });
 
+  group("With a long press only while selecting.", () {
+    const whenSelecting = DragSelectTrigger.longPress(onlyWhenSelecting: true);
+
+    /// Two items in a list, with long-press handlers of the app everywhere, or
+    /// only [aroundView].
+    Widget createHandledView(
+      List<String> longPresses, {
+      List<DragSelectTrigger> dragTriggers = const [whenSelecting],
+      bool aroundItem = true,
+      bool insideItem = true,
+    }) {
+      Widget handle(String name, Widget child, {required bool isOn}) => isOn
+          ? GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onLongPress: () => longPresses.add(name),
+              child: child,
+            )
+          : child;
+      return createApp(
+        handle(
+          "view",
+          isOn: true,
+          DragSelectView(
+            controller: controller,
+            dragTriggers: dragTriggers,
+            child: ListView(
+              itemExtent: 100,
+              children: [
+                for (var i = 0; i < 6; i++)
+                  handle(
+                    "around $i",
+                    isOn: aroundItem,
+                    _createItem(
+                      i,
+                      child: handle(
+                        "inside $i",
+                        isOn: insideItem,
+                        const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets("While not selecting, it's left to the app.", (tester) async {
+      final longPresses = <String>[];
+      for (final (inside, around) in [
+        (true, true),
+        (false, true),
+        (false, false),
+      ]) {
+        await tester.pumpWidget(
+          createHandledView(
+            longPresses,
+            insideItem: inside,
+            aroundItem: around,
+          ),
+        );
+        final gesture = await longPressItem(tester, 0);
+        await moveToItem(tester, gesture, 2);
+        await release(tester, gesture);
+      }
+      expect(longPresses, ["inside 0", "around 0", "view"]);
+      expect(controller.selectedIndexes, isEmpty);
+      expect(notifications, 0);
+    });
+
+    testWidgets("While selecting, only one around the item goes before it.",
+        (tester) async {
+      createController({5});
+      final longPresses = <String>[];
+      await tester.pumpWidget(createHandledView(longPresses));
+      var gesture = await longPressItem(tester, 0);
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(longPresses, ["around 0"]);
+      expect(controller.selectedIndexes, {5});
+
+      await tester.pumpWidget(
+        createHandledView(longPresses, aroundItem: false),
+      );
+      gesture = await longPressItem(tester, 0);
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(longPresses, ["around 0"]);
+      expect(controller.selectedIndexes, {0, 1, 2, 5});
+    });
+
+    testWidgets("At any time, it only goes first before one around the view.",
+        (tester) async {
+      final longPresses = <String>[];
+      for (final (inside, around) in [
+        (true, true),
+        (false, true),
+        (false, false),
+      ]) {
+        await tester.pumpWidget(
+          createHandledView(
+            longPresses,
+            dragTriggers: const [DragSelectTrigger.longPress()],
+            insideItem: inside,
+            aroundItem: around,
+          ),
+        );
+        expect(controller.isSelecting, isFalse);
+        await release(tester, await longPressItem(tester, 0));
+      }
+      expect(longPresses, ["inside 0", "around 0"]);
+      expect(controller.selectedIndexes, {0});
+    });
+
+    testWidgets("Twice, it works whenever either allows it.", (tester) async {
+      const always = DragSelectTrigger.longPress();
+      for (final dragTriggers in [
+        [whenSelecting, always],
+        [always, whenSelecting],
+      ]) {
+        await tester.pumpWidget(createView(dragTriggers: dragTriggers));
+        controller.clear();
+        await tester.pump();
+        final gesture = await longPressItem(tester, 1);
+        await moveToItem(tester, gesture, 2);
+        await release(tester, gesture);
+        expect(controller.selectedIndexes, {1, 2});
+      }
+    });
+
+    testWidgets("A finger that came down before selecting does nothing.",
+        (tester) async {
+      await tester.pumpWidget(createView(dragTriggers: const [whenSelecting]));
+      var gesture = await tester.startGesture(tester.getCenter(_item(1)));
+      controller.enterSelectionMode();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await moveToItem(tester, gesture, 3);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+
+      gesture = await longPressItem(tester, 1);
+      await moveToItem(tester, gesture, 3);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {1, 2, 3});
+    });
+
+    for (final isBuilt in [true, false]) {
+      testWidgets(
+          "Clearing before it starts leaves it alone, "
+          "${isBuilt ? "once" : "even before"} the view is built again.",
+          (tester) async {
+        createController({5});
+        final longPresses = <String>[];
+        await tester.pumpWidget(
+          createHandledView(longPresses, aroundItem: false),
+        );
+        final gesture = await tester.startGesture(tester.getCenter(_item(1)));
+        await tester.pump(const Duration(milliseconds: 400));
+        controller.clear();
+        if (isBuilt) await tester.pump();
+        // The long press is due before the next frame.
+        await tester.pump(const Duration(milliseconds: 200));
+        await moveToItem(tester, gesture, 3);
+        await release(tester, gesture);
+        expect(controller.selectedIndexes, isEmpty);
+        expect(controller.hasActiveDrag, isFalse);
+        if (isBuilt) expect(longPresses, ["view"]);
+
+        // Nothing got stuck.
+        controller.selectedIndexes = {5};
+        await tester.pump();
+        final next = await longPressItem(tester, 1);
+        await release(tester, next);
+        expect(controller.selectedIndexes, {1, 5});
+      });
+    }
+
+    testWidgets("A drag that unselects everything goes on.", (tester) async {
+      createController({1, 2});
+      await tester.pumpWidget(
+        createView(
+          dragBehavior: const DragSelectDrag.selectOrUnselect(),
+          dragTriggers: const [whenSelecting],
+        ),
+      );
+      final gesture = await longPressItem(tester, 1);
+      await moveToItem(tester, gesture, 2);
+      expect(controller.isSelecting, isFalse);
+      await moveToItem(tester, gesture, 1);
+      expect(controller.selectedIndexes, {2});
+      await moveToItem(tester, gesture, 2);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+      expect(controller.hasActiveDrag, isFalse);
+    });
+
+    testWidgets("Changing it applies from the next drag on.", (tester) async {
+      await tester.pumpWidget(createView());
+      var gesture = await longPressItem(tester, 1);
+      await tester.pumpWidget(createView(dragTriggers: const [whenSelecting]));
+      await moveToItem(tester, gesture, 2);
+      expect(controller.selectedIndexes, {1, 2});
+      controller.clear();
+      await tester.pump();
+      await moveToItem(tester, gesture, 3);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+
+      gesture = await longPressItem(tester, 1);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, isEmpty);
+
+      await tester.pumpWidget(createView());
+      gesture = await longPressItem(tester, 1);
+      await release(tester, gesture);
+      expect(controller.selectedIndexes, {1});
+    });
+  });
+
   group("With no dragTriggers.", () {
     testWidgets("Dragging selects nothing.", (tester) async {
       await tester.pumpWidget(createView(dragTriggers: const []));
