@@ -156,10 +156,7 @@ class DragSelectItems {
   ///
   /// Empty if the item isn't built.
   List<DragSelectScrollable> findScrollablesAround(int index) {
-    final item = _indexes.entries
-        .where((entry) => entry.value == index && _isVisible(entry.key))
-        .firstOrNull
-        ?.key;
+    final item = _findItem(index);
     final ends = _findVisibleEnds();
     if (item == null || ends == null) return const [];
 
@@ -178,6 +175,25 @@ class DragSelectItems {
     }
     return scrollables;
   }
+
+  /// The axis across the one that the item at [index] scrolls along.
+  ///
+  /// It goes by the closest scrollable to the item. If nothing scrolls, it's
+  /// [Axis.horizontal], as if it scrolled up and down.
+  Axis findCrossAxisAt(int index) {
+    final item = _findItem(index);
+    final scrollable =
+        item == null ? null : _scrollablesAround(item).firstOrNull;
+    return flipAxis(
+      axisDirectionToAxis(scrollable?.axisDirection ?? AxisDirection.down),
+    );
+  }
+
+  /// The visible item at [index], or null if there's none.
+  BuildContext? _findItem(int index) => _indexes.entries
+      .where((entry) => entry.value == index && _isVisible(entry.key))
+      .firstOrNull
+      ?.key;
 
   /// Whether [scrollable] is still in the view, and not hidden.
   bool isShown(ScrollableState scrollable) =>
