@@ -4,6 +4,7 @@ library;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'drag_select_item_semantics.dart';
 import 'drag_select_items.dart';
 import 'drag_select_scope.dart';
 
@@ -76,6 +77,13 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
     items?.add(context, widget.index);
   }
 
+  void _handleLongPress() {
+    // Nothing tells the item when a handler around it is added, so it may not
+    // have been built since.
+    if (_isInsideLongPressHandler()) return;
+    DragSelectScope.maybeOf(context)?.onLongPressItem(widget.index);
+  }
+
   /// Whether something between the view and this item handles long presses, and
   /// so gets them before the view does.
   bool _isInsideLongPressHandler() {
@@ -117,10 +125,8 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
           ? null
           : DragSelectItemTag(items: items, index: widget.index),
       behavior: HitTestBehavior.opaque,
-      child: Semantics(
-        onLongPress: longPressSelects
-            ? () => scope?.onLongPressItem(widget.index)
-            : null,
+      child: DragSelectItemSemantics(
+        onLongPress: longPressSelects ? _handleLongPress : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: tapsSelect ? () => scope?.onTapItem(widget.index) : null,

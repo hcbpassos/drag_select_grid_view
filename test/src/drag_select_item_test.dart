@@ -594,10 +594,16 @@ void main() {
               index: i,
               builder: (_, __) => GestureDetector(
                 onLongPress: () => longPresses++,
-                child: Text("Item $i"),
+                child: SizedBox.expand(child: Text("Item $i")),
               ),
             ),
           ),
+        );
+        await tester.pumpAndSettle();
+        // It's still one element: nothing else at the item has the action.
+        expect(
+          [for (final node in longPressable.evaluate()) node.label],
+          everyElement(startsWith("Item ")),
         );
         tester.semantics.longPress(find.semantics.byLabel("Item 1"));
         await tester.longPress(find.text("Item 1"));
@@ -606,10 +612,135 @@ void main() {
 
         // As by touch, the item's content gets nothing while selecting.
         controller.enterSelectionMode();
-        await tester.pump();
+        await tester.pumpAndSettle();
         tester.semantics.longPress(find.semantics.byLabel("Item 1"));
         expect(longPresses, 2);
         expect(controller.selectedIndexes, {1});
+        semantics.dispose();
+      });
+
+      testWidgets("Is left to a card inside the item, which has a margin.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        var longPresses = 0;
+        await tester.pumpWidget(
+          createGrid(
+            itemBuilder: (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => Card(
+                margin: const EdgeInsets.all(20),
+                child: InkWell(
+                  onLongPress: () => longPresses++,
+                  child: Text("Item $i"),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          [for (final node in longPressable.evaluate()) node.label],
+          everyElement(startsWith("Item ")),
+        );
+        tester.semantics.longPress(find.semantics.byLabel("Item 1"));
+        expect(longPresses, 1);
+        expect(controller.selectedIndexes, isEmpty);
+        semantics.dispose();
+      });
+
+      testWidgets("Follows a handler inside the item that comes and goes.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final isHandled = ValueNotifier(false);
+        addTearDown(isHandled.dispose);
+        await tester.pumpWidget(
+          createView(
+            child: DragSelectItem(
+              index: 0,
+              builder: (_, __) => ValueListenableBuilder(
+                valueListenable: isHandled,
+                builder: (_, value, __) => GestureDetector(
+                  onLongPress: value ? () {} : null,
+                  child: const Text("Item"),
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final value in [false, true, false]) {
+          isHandled.value = value;
+          controller.clear();
+          await tester.pumpAndSettle();
+          expect(longPressable, findsOne);
+          tester.semantics.longPress(find.semantics.byLabel("Item"));
+          expect(controller.selectedIndexes, value ? isEmpty : {0});
+        }
+        semantics.dispose();
+      });
+
+      testWidgets("Is there next to a small button with its own long press.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        var longPresses = 0;
+        await tester.pumpWidget(
+          createGrid(
+            itemBuilder: (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => Stack(
+                children: [
+                  Text("Item $i"),
+                  Positioned(
+                    bottom: 0,
+                    width: 50,
+                    height: 50,
+                    child: GestureDetector(
+                      onLongPress: () => longPresses++,
+                      child: Text("Button $i"),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        tester.semantics.longPress(find.semantics.byLabel("Button 1"));
+        expect(longPresses, 1);
+        expect(controller.selectedIndexes, isEmpty);
+        tester.semantics.longPress(find.semantics.byLabel("Item 1"));
+        expect(longPresses, 1);
+        expect(controller.selectedIndexes, {1});
+
+        // Once selecting, the button is ignored, as by touch.
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        tester.semantics.longPress(find.semantics.byLabel("Item 2\nButton 2"));
+        expect(longPresses, 1);
+        expect(controller.selectedIndexes, {1, 2});
+        semantics.dispose();
+      });
+
+      testWidgets("Is left to a handler added around the item later.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final isHandled = ValueNotifier(false);
+        addTearDown(isHandled.dispose);
+        await tester.pumpWidget(
+          createView(
+            child: ValueListenableBuilder(
+              valueListenable: isHandled,
+              builder: (_, value, child) => GestureDetector(
+                onLongPress: value ? () {} : null,
+                child: child,
+              ),
+              child: createItem(0),
+            ),
+          ),
+        );
+        isHandled.value = true;
+        await tester.pump();
+        tester.semantics.longPress(find.semantics.byLabel("0: false"));
+        expect(controller.selectedIndexes, isEmpty);
         semantics.dispose();
       });
 
