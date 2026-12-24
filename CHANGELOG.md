@@ -1,4 +1,6 @@
-## Unreleased
+## [1.0.0-dev.1] - 23/12/2026
+
+A preview of 1.0. Its API is meant to be final, unless trying it shows a problem. Please [tell us](https://github.com/hcbpassos/drag_select_grid_view/issues) what you find.
 
 * **Breaking change.** A new API. `DragSelectView` adds the selection to your own grid, list or scroll view, and `DragSelectController` replaces `DragSelectGridViewController` and `Selection`. `DragSelectGridView` is still there, with other parameters. The [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md) has every old name with its replacement, and what behaves differently.
 * Add `DragSelectView` and `DragSelectItem`, which work with slivers, several sections and lists too ([#12](https://github.com/hcbpassos/drag_select_grid_view/issues/12)).

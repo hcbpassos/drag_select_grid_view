@@ -10,6 +10,12 @@ Select items by tapping and dragging, in any Flutter grid, list or scroll view.
 
 This page is about version 1.0. Coming from 0.7? See the [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md), or the [page of 0.7.8](https://pub.dev/packages/drag_select_grid_view/versions/0.7.8).
 
+1.0 is a preview for now, so ask for it by its version:
+
+```sh
+flutter pub add drag_select_grid_view:^1.0.0-dev.1
+```
+
 ## Basic usage
 
 Put a `DragSelectView` around your grid, and a `DragSelectItem` around each item. A `DragSelectController` holds the selection.
