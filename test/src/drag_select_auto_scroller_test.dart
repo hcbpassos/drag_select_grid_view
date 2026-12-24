@@ -980,7 +980,7 @@ void main() {
 
     testWidgets("Between two items of a column, a longer one beside isn't it.",
         (tester) async {
-      // The first column has the even items, each as tall as 2 of the others.
+      // Each item of the first column is as tall as 2 of the second.
       Widget createColumn(double height, List<int> indexes) => Expanded(
             child: Column(
               children: [
