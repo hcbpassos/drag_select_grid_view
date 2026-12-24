@@ -42,7 +42,9 @@ import 'drag_select_trigger.dart';
 ///
 /// Dragging near an edge scrolls what's between the item and this view, as
 /// [autoScroll] says. While it scrolls, a finger beyond that edge selects as if
-/// it were at it. Something that has this view inside never scrolls.
+/// it were at it, and one beside the items, such as between two columns or on a
+/// side margin, as if it were on the nearest item of that line. Something that
+/// has this view inside never scrolls.
 ///
 /// The selection is made of positions: it stays the same when the list changes,
 /// even if it got shorter and some of the selected positions are gone. To drop
@@ -259,13 +261,22 @@ class _DragSelectViewState extends State<DragSelectView>
     final index = _findItemAt(finger) ??
         _items.findEndAt(finger, currentIndex: drag.currentIndex);
     if (index != null) _moveDragTo(drag, index);
-    _autoScroller.follow(drag, finger);
-    if (index != null) return;
+    final scrollable = _autoScroller.follow(drag, finger);
+    if (index != null || scrollable == null) return;
 
-    // Beyond the edge of what's scrolling, the drag goes on at the edge.
-    final position = _autoScroller.fingerAtEdge;
-    final indexAtEdge = position == null ? null : _findItemAt(position);
-    if (indexAtEdge != null) _moveDragTo(drag, indexAtEdge);
+    // Beyond the edge of what's scrolling, the drag goes on at the edge. Beside
+    // the items, it goes on at the nearest one.
+    final position = scrollable.keepBetweenEdges(finger);
+    final indexInLine =
+        _findItemAt(position) ?? _findItemBeside(position, scrollable.state);
+    if (indexInLine != null) _moveDragTo(drag, indexInLine);
+  }
+
+  /// The index of the item of [scrollable] that [globalPosition] is beside, or
+  /// null if there's none, or something else covers it.
+  int? _findItemBeside(Offset globalPosition, ScrollableState scrollable) {
+    final position = _items.findPositionBeside(globalPosition, scrollable);
+    return position == null ? null : _findItemAt(position);
   }
 
   bool _canSelect(int index) => widget.canSelect?.call(index) ?? true;

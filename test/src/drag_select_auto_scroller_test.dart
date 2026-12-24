@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +34,17 @@ Widget _createHeader({double height = 100}) =>
     SliverToBoxAdapter(child: SizedBox(height: height));
 
 Set<int> _range(int first, int last) => {for (var i = first; i <= last; i++) i};
+
+/// The index of the item that's at [position] on the screen.
+int? _itemAt(WidgetTester tester, Offset position) {
+  for (final element in find.byType(DragSelectItem).evaluate()) {
+    final item = find.byWidget(element.widget);
+    if (tester.getRect(item).contains(position)) {
+      return (element.widget as DragSelectItem).index;
+    }
+  }
+  return null;
+}
 
 void main() {
   late DragSelectController controller;
@@ -580,17 +593,6 @@ void main() {
   });
 
   group("What it selects.", () {
-    /// The index of the item that's at [position] on the screen.
-    int? itemAt(WidgetTester tester, Offset position) {
-      for (final element in find.byType(DragSelectItem).evaluate()) {
-        final item = find.byWidget(element.widget);
-        if (tester.getRect(item).contains(position)) {
-          return (element.widget as DragSelectItem).index;
-        }
-      }
-      return null;
-    }
-
     testWidgets("Is up to the item under the still finger, in every frame.",
         (tester) async {
       await pumpApp(tester, createView());
@@ -600,7 +602,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         expect(
           controller.selectedIndexes,
-          _range(12, itemAt(tester, _atBottom)!),
+          _range(12, _itemAt(tester, _atBottom)!),
         );
       }
       expect(controller.selectedIndexes, _range(12, 96));
@@ -608,7 +610,7 @@ void main() {
       await moveTo(tester, gesture, _atTop);
       while (scrollController.offset > 0) {
         await tester.pump(const Duration(milliseconds: 16));
-        final index = itemAt(tester, _atTop)!;
+        final index = _itemAt(tester, _atTop)!;
         expect(
           controller.selectedIndexes,
           index < 12 ? _range(index, 12) : _range(12, index),
@@ -635,7 +637,7 @@ void main() {
       final reached = <int>{};
       for (var i = 0; i < 36; i++) {
         await tester.pump(const Duration(milliseconds: 16));
-        last = itemAt(tester, _atBottom) ?? last;
+        last = _itemAt(tester, _atBottom) ?? last;
         reached.add(last);
         expect(controller.selectedIndexes, _range(12, last));
       }
@@ -748,6 +750,312 @@ void main() {
       scrollController.jumpTo(300);
       await tester.pump();
       expect(controller.selectedIndexes, _range(12, 25));
+      await gesture.up();
+    });
+  });
+
+  group("Beside the items.", () {
+    /// 4 columns, or rows, with 20 between them and around them all.
+    Widget createSpacedGrid({
+      int itemCount = 40,
+      Axis scrollDirection = Axis.vertical,
+      bool reverse = false,
+    }) =>
+        GridView.builder(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            mainAxisExtent: 100,
+            mainAxisSpacing: 20,
+            crossAxisSpacing: 20,
+          ),
+          padding: const EdgeInsets.all(20),
+          controller: scrollController,
+          scrollDirection: scrollDirection,
+          reverse: reverse,
+          itemCount: itemCount,
+          itemBuilder: (_, i) => _createItem(i),
+        );
+
+    /// Between the second and the third column, closer to the second.
+    const gap = 397.0;
+
+    for (final textDirection in TextDirection.values) {
+      for (final axis in Axis.values) {
+        for (final reverse in [false, true]) {
+          final places = switch (axis) {
+            Axis.vertical => {
+                "a gap": (gap, 380.0),
+                "the right": (795.0, 770.0)
+              },
+            Axis.horizontal => {
+                "a gap": (297.0, 280.0),
+                "the bottom": (595.0, 570.0),
+              },
+          };
+          places["the start"] = (5, 30);
+
+          // [across] is where the finger is, and [onItem] is on the nearest
+          // item.
+          for (final MapEntry(key: name, value: (across, onItem))
+              in places.entries) {
+            testWidgets(
+                "On $name, it's up to the nearest item of the line in every "
+                "frame, with ${textDirection.name}, ${axis.name} and reverse: "
+                "$reverse.", (tester) async {
+              await pumpApp(
+                tester,
+                Directionality(
+                  textDirection: textDirection,
+                  child: createView(
+                    child: createSpacedGrid(
+                      scrollDirection: axis,
+                      reverse: reverse,
+                    ),
+                  ),
+                ),
+              );
+              Offset at(double along, double across) => switch (axis) {
+                    Axis.vertical => Offset(across, along),
+                    Axis.horizontal => Offset(along, across),
+                  };
+              final from = at(330, 230);
+              final first = _itemAt(tester, from)!;
+              final gesture = await longPressAt(tester, from);
+              var last = first;
+
+              Future<void> scrollTo(double along) async {
+                await moveTo(tester, gesture, at(along, across));
+                final frames = <double>{};
+                while (frames.add(scrollController.offset)) {
+                  last = _itemAt(tester, at(along, onItem)) ?? last;
+                  expect(
+                    controller.selectedIndexes,
+                    last < first ? _range(last, first) : _range(first, last),
+                  );
+                  await tester.pump(const Duration(milliseconds: 16));
+                  // The first frame only starts it.
+                  if (frames.length == 1) {
+                    await tester.pump(const Duration(milliseconds: 16));
+                  }
+                }
+              }
+
+              final extent = axis == Axis.vertical ? 600.0 : 800.0;
+              final startsAtEnd = switch (axis) {
+                Axis.vertical => reverse,
+                Axis.horizontal =>
+                  (textDirection == TextDirection.rtl) ^ reverse,
+              };
+              final (start, end) =
+                  startsAtEnd ? (extent - 30, 30.0) : (30.0, extent - 30);
+              await scrollTo(end);
+              expect(
+                scrollController.offset,
+                scrollController.position.maxScrollExtent,
+              );
+              expect(last, greaterThanOrEqualTo(36));
+              await scrollTo(start);
+              expect(scrollController.offset, 0);
+              expect(last, lessThan(4));
+              await gesture.up();
+            });
+          }
+        }
+      }
+    }
+
+    testWidgets("Stays at the last item it reached while a header goes by.",
+        (tester) async {
+      SliverPadding pad(Widget sliver) => SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            sliver: sliver,
+          );
+      await pumpApp(
+        tester,
+        createView(
+          child: createScrollView([
+            pad(_createSection(0, 28)),
+            _createHeader(height: 300),
+            pad(_createSection(28, 40)),
+          ]),
+        ),
+      );
+      final gesture = await drag(tester, to: const Offset(5, 590));
+      final reached = <int>{};
+      while (scrollController.offset < 450) {
+        await tester.pump(const Duration(milliseconds: 16));
+        reached.add(controller.selectedIndexes.reduce(math.max));
+      }
+      expect(reached, {20, 24, 28});
+      await gesture.up();
+    });
+
+    testWidgets("Beyond the edge, it's up to the line at the edge.",
+        (tester) async {
+      await pumpApp(
+        tester,
+        Column(
+          children: [
+            Expanded(child: createView(child: createSpacedGrid())),
+            const SizedBox(height: 200, child: Text("Bar")),
+          ],
+        ),
+      );
+      final gesture = await drag(tester, to: const Offset(gap, 550));
+      await pumpSteps(tester, 4);
+      expect(scrollController.offset, 200);
+      // From 8, at 260 to 360, to the line at 500 to 600.
+      expect(controller.selectedIndexes, _range(8, 17));
+      await gesture.up();
+    });
+
+    testWidgets("Follows a finger that left the edge until it rests.",
+        (tester) async {
+      await pumpApp(tester, createView(child: createSpacedGrid()));
+      final gesture = await drag(tester, to: const Offset(gap, 590));
+      await pumpSteps(tester, 2);
+      await moveTo(tester, gesture, const Offset(gap, 300));
+      await pumpSteps(tester, 5);
+      expect(scrollController.offset, 175);
+      // The line at 325 to 425 passed by 300, but the one before it is there.
+      expect(controller.selectedIndexes, _range(8, 13));
+      await gesture.up();
+    });
+
+    testWidgets("Selects nothing when it isn't scrolling.", (tester) async {
+      await pumpApp(tester, createView(child: createSpacedGrid()));
+      var gesture = await drag(tester, to: const Offset(gap, 430));
+      await pumpSteps(tester, 3);
+      expect(controller.selectedIndexes, {8});
+      await gesture.up();
+
+      // At the end there's nothing left to scroll.
+      controller.clear();
+      scrollController.jumpTo(620);
+      await tester.pump();
+      gesture = await drag(tester, to: const Offset(gap, 570));
+      await pumpSteps(tester, 3);
+      expect(controller.selectedIndexes, hasLength(1));
+      await gesture.up();
+    });
+
+    testWidgets("Selects nothing with auto-scroll off.", (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          autoScroll: const DragSelectAutoScroll.steady(hotspotExtent: 0),
+          child: createSpacedGrid(),
+        ),
+      );
+      final gesture = await drag(tester, to: const Offset(gap, 570));
+      await pumpSteps(tester, 3);
+      expect(controller.selectedIndexes, {8});
+      await gesture.up();
+    });
+
+    testWidgets("An item that something covers isn't reached.", (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          child: Stack(
+            children: [
+              createSpacedGrid(),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 100,
+                child: ColoredBox(color: Colors.black),
+              ),
+            ],
+          ),
+        ),
+      );
+      final gesture = await drag(tester, to: const Offset(gap, 570));
+      await pumpSteps(tester, 5);
+      expect(scrollController.offset, 250);
+      expect(controller.selectedIndexes, {8});
+      await gesture.up();
+    });
+
+    testWidgets("Between two items of a column, a longer one beside isn't it.",
+        (tester) async {
+      // The first column has the even items, each as tall as 2 of the others.
+      Widget createColumn(double height, List<int> indexes) => Expanded(
+            child: Column(
+              children: [
+                for (final index in indexes)
+                  Container(
+                    height: height,
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: _createItem(index),
+                  ),
+              ],
+            ),
+          );
+      await pumpApp(
+        tester,
+        createView(
+          child: SingleChildScrollView(
+            controller: scrollController,
+            child: Row(
+              children: [
+                createColumn(200, [for (var i = 0; i < 10; i++) i * 3]),
+                createColumn(100, [
+                  for (var i = 0; i < 10; i++) ...[i * 3 + 1, i * 3 + 2],
+                ]),
+              ],
+            ),
+          ),
+        ),
+      );
+      // On the second column, from its first item.
+      final gesture = await drag(
+        tester,
+        from: const Offset(600, 50),
+        to: const Offset(600, 570),
+      );
+      var last = 0;
+      while (scrollController.offset < 1000) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final reached = controller.selectedIndexes.reduce(math.max);
+        expect(reached, greaterThanOrEqualTo(last));
+        expect(reached % 3, isNot(0));
+        last = reached;
+      }
+      expect(last, greaterThan(20));
+      await gesture.up();
+    });
+
+    testWidgets("In rows that scroll sideways, it's up to the row's.",
+        (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          child: ListView.builder(
+            controller: scrollController,
+            itemExtent: 100,
+            itemCount: 30,
+            itemBuilder: (_, row) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 100),
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemExtent: 200,
+                itemCount: 10,
+                itemBuilder: (_, i) => _createItem(row * 10 + i),
+              ),
+            ),
+          ),
+        ),
+      );
+      final gesture = await drag(
+        tester,
+        from: const Offset(150, 310),
+        to: const Offset(50, 590),
+      );
+      await pumpSteps(tester, 6);
+      expect(scrollController.offset, 300);
+      expect(controller.selectedIndexes, _range(30, 80));
       await gesture.up();
     });
   });
