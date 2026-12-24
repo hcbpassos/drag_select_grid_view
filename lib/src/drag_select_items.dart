@@ -170,14 +170,21 @@ class DragSelectItems {
     bool shareLine(Rect a, Rect b) {
       final spanOfA = _spanAlong(mainAxis, a);
       final spanOfB = _spanAlong(mainAxis, b);
-      return spanOfA.start < spanOfB.end && spanOfB.start < spanOfA.end;
+      return !_isAtOrPast(spanOfA.start, spanOfB.end) &&
+          !_isAtOrPast(spanOfB.start, spanOfA.end);
     }
 
-    final rects = [
-      for (final item in _indexes.keys)
-        if (_isVisible(item) && _scrollablesAround(item).contains(scrollable))
-          _rectOf(item),
-    ];
+    final rects = <Rect>[];
+    for (final item in _indexes.keys.where(_isVisible)) {
+      final scrollables = _scrollablesAround(item);
+      if (!scrollables.contains(scrollable)) continue;
+      // Some items are laid out beyond the edges of what scrolls them.
+      final rect = scrollables.map(_findVisibleArea).fold(
+            _rectOf(item),
+            (rect, visibleArea) => rect.intersect(visibleArea),
+          );
+      if (!rect.isEmpty) rects.add(rect);
+    }
     Rect? nearest;
     var nearestPosition = Offset.infinite;
     for (final rect in rects.where((rect) => isWithin(rect, mainAxis))) {
