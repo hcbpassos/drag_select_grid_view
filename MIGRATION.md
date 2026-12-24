@@ -104,7 +104,7 @@ The other parameters are gone. If you use one of them, switch to `DragSelectView
 These change even if your code already compiles:
 
 - **Dragging back restores what was selected before the drag.** In 0.7, it unselected those items.
-- **Auto-scroll stops at once** when the finger leaves the edge or is lifted. In 0.7, it went on for about 100 pixels.
+- **Auto-scroll stops a bit sooner** when the finger leaves the edge or is lifted: it slows down over about 75 pixels, in 0.3 seconds. In 0.7, it went on for about 100 pixels in the same time.
 - **While auto-scrolling with the finger beyond the edge**, the drag selects up to the items at that edge. In 0.7, it could also select items that weren't on the screen yet.
 - **A hotspot of 0 turns auto-scroll off.** In 0.7, the grid still scrolled with the finger beyond its edge.
 - **Without a `scrollController`, `DragSelectGridView` behaves like any `GridView`.** In 0.7, it created a controller of its own. Now, on mobile, a vertical grid may use the `PrimaryScrollController` of the page, and it can be dragged even when its items fit on the screen. The `scrollController` property of the widget can be null.

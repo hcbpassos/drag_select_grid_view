@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,9 +31,13 @@ class _OptionsPageState extends State<OptionsPage>
   var tapBehavior = const DragSelectTap.toggleWhenSelecting();
   var dragBehavior = const DragSelectDrag.select();
   var isLongPressOn = true;
+  var isLongPressOnlyWhenSelecting = false;
   var isCrossAxisOn = false;
+  var isCrossAxisOnlyWhenSelecting = false;
   var isAccelerating = false;
   var hotspotExtent = 64.0;
+  var speed = 500.0;
+  var maxSpeed = 2000.0;
   var impliesAppBarDismissal = true;
 
   // What's inside it.
@@ -145,12 +151,25 @@ class _OptionsPageState extends State<OptionsPage>
         tapBehavior: tapBehavior,
         dragBehavior: dragBehavior,
         dragTriggers: [
-          if (isLongPressOn) const DragSelectTrigger.longPress(),
-          if (isCrossAxisOn) const DragSelectTrigger.crossAxis(),
+          if (isLongPressOn)
+            DragSelectTrigger.longPress(
+              onlyWhenSelecting: isLongPressOnlyWhenSelecting,
+            ),
+          if (isCrossAxisOn)
+            DragSelectTrigger.crossAxis(
+              onlyWhenSelecting: isCrossAxisOnlyWhenSelecting,
+            ),
         ],
         autoScroll: isAccelerating
-            ? DragSelectAutoScroll.accelerating(hotspotExtent: hotspotExtent)
-            : DragSelectAutoScroll.steady(hotspotExtent: hotspotExtent),
+            ? DragSelectAutoScroll.accelerating(
+                hotspotExtent: hotspotExtent,
+                speed: speed,
+                maxSpeed: maxSpeed,
+              )
+            : DragSelectAutoScroll.steady(
+                hotspotExtent: hotspotExtent,
+                speed: speed,
+              ),
         impliesAppBarDismissal: impliesAppBarDismissal,
         child: isList ? buildList() : buildGrid(),
       ),
@@ -233,24 +252,59 @@ class _OptionsPageState extends State<OptionsPage>
             value: isLongPressOn,
             onChanged: (value) => setState(() => isLongPressOn = value),
           ),
+          if (isLongPressOn)
+            SwitchListTile(
+              title: const Text('Long press only while selecting'),
+              value: isLongPressOnlyWhenSelecting,
+              onChanged: (value) =>
+                  setState(() => isLongPressOnlyWhenSelecting = value),
+            ),
           SwitchListTile(
             title: const Text('Drag with a sideways swipe'),
             value: isCrossAxisOn,
             onChanged: (value) => setState(() => isCrossAxisOn = value),
           ),
+          if (isCrossAxisOn)
+            SwitchListTile(
+              title: const Text('Sideways swipe only while selecting'),
+              value: isCrossAxisOnlyWhenSelecting,
+              onChanged: (value) =>
+                  setState(() => isCrossAxisOnlyWhenSelecting = value),
+            ),
           SwitchListTile(
             title: const Text('Auto-scroll speeds up'),
             value: isAccelerating,
             onChanged: (value) => setState(() => isAccelerating = value),
           ),
-          ListTile(
-            title: Text('Auto-scroll hotspot: ${hotspotExtent.round()}'),
-            subtitle: Slider(
-              value: hotspotExtent,
-              max: 192,
-              divisions: 6,
-              onChanged: (value) => setState(() => hotspotExtent = value),
+          _Number(
+            title: 'Auto-scroll speed',
+            value: speed,
+            min: 100,
+            max: 2000,
+            step: 100,
+            // The maximum speed can't be below the speed.
+            onChanged: (value) => setState(() {
+              speed = value;
+              maxSpeed = math.max(speed, maxSpeed);
+            }),
+          ),
+          if (isAccelerating)
+            _Number(
+              title: 'Auto-scroll maximum speed',
+              value: maxSpeed,
+              min: 100,
+              max: 5000,
+              step: 100,
+              onChanged: (value) =>
+                  setState(() => maxSpeed = math.max(speed, value)),
             ),
+          _Number(
+            title: 'Auto-scroll hotspot',
+            value: hotspotExtent,
+            min: 0,
+            max: 192,
+            step: 32,
+            onChanged: (value) => setState(() => hotspotExtent = value),
           ),
           SwitchListTile(
             title: const Text('Back button in the app bar'),
@@ -315,6 +369,39 @@ class _OptionsPageState extends State<OptionsPage>
             onChanged: (value) => setState(() => hasPullToRefresh = value),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// An option with a number.
+class _Number extends StatelessWidget {
+  const _Number({
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.onChanged,
+  });
+
+  final String title;
+  final double value;
+  final double min;
+  final double max;
+  final double step;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      title: Text('$title: ${value.round()}'),
+      subtitle: Slider(
+        value: value,
+        min: min,
+        max: max,
+        divisions: (max - min) ~/ step,
+        onChanged: onChanged,
       ),
     );
   }

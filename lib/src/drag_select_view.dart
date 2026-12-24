@@ -16,9 +16,6 @@ import 'drag_select_swipe_recognizer.dart';
 import 'drag_select_tap.dart';
 import 'drag_select_trigger.dart';
 
-const _longPress = DragSelectTrigger.longPress();
-const _crossAxis = DragSelectTrigger.crossAxis();
-
 /// Lets the user select items by tapping and dragging, in any grid, list or
 /// scroll view.
 ///
@@ -101,7 +98,9 @@ class DragSelectView extends StatefulWidget {
   /// The gestures that start a drag.
   ///
   /// Without [DragSelectTrigger.longPress], long presses are left to the app. If
-  /// empty, dragging selects nothing.
+  /// empty, dragging selects nothing. If a gesture is there twice, it works
+  /// whenever either of them does.
+  ///
   /// A change applies from the next drag on.
   final List<DragSelectTrigger> dragTriggers;
 
@@ -139,9 +138,9 @@ class _DragSelectViewState extends State<DragSelectView>
 
   /// What started [_drag], or null if there's none.
   ///
-  /// Each trigger may follow a different finger, and only the one that started
+  /// Each gesture may follow a different finger, and only the one that started
   /// the drag moves and ends it.
-  DragSelectTrigger? _dragTrigger;
+  DragSelectGesture? _dragGesture;
 
   /// Where that finger last moved to, or null if it didn't move yet.
   Offset? _finger;
@@ -210,20 +209,22 @@ class _DragSelectViewState extends State<DragSelectView>
         canSelect: widget.canSelect,
       );
 
+  bool _canStartWith(DragSelectGesture gesture) => widget.dragTriggers
+      .allow(gesture, isSelecting: widget.controller.isSelecting);
+
   /// The axis of a swipe that starts a drag from [globalPosition], or null if
   /// swiping from there isn't for this view.
   Axis? _findSwipeAxisAt(Offset globalPosition) {
-    if (!widget.controller.isSelecting ||
-        !widget.dragTriggers.contains(_crossAxis)) {
-      return null;
-    }
+    if (!_canStartWith(DragSelectGesture.crossAxis)) return null;
     final index = _findItemAt(globalPosition);
     return index == null ? null : _items.findCrossAxisAt(index);
   }
 
-  void _startDrag(DragSelectTrigger trigger, Offset globalPosition) {
+  void _startDrag(DragSelectGesture gesture, Offset globalPosition) {
     // Another finger is dragging.
-    if (_drag != null && trigger != _dragTrigger) return;
+    if (_drag != null && gesture != _dragGesture) return;
+    // The selection was cleared, and this view isn't built again yet.
+    if (!_canStartWith(gesture)) return;
 
     final index = _findItemAt(globalPosition);
     if (index == null) {
@@ -238,12 +239,12 @@ class _DragSelectViewState extends State<DragSelectView>
     _items.startFollowingEnd();
     setState(() {
       _drag = drag;
-      _dragTrigger = trigger;
+      _dragGesture = gesture;
     });
   }
 
-  void _moveDrag(DragSelectTrigger trigger, Offset globalPosition) {
-    if (trigger != _dragTrigger) return;
+  void _moveDrag(DragSelectGesture gesture, Offset globalPosition) {
+    if (gesture != _dragGesture) return;
     _finger = globalPosition;
     _followFinger();
   }
@@ -303,15 +304,15 @@ class _DragSelectViewState extends State<DragSelectView>
     return false;
   }
 
-  void _endDrag(DragSelectTrigger trigger) {
-    if (trigger != _dragTrigger) return;
+  void _endDrag(DragSelectGesture gesture) {
+    if (gesture != _dragGesture) return;
+    _autoScroller.release();
     setState(() {
       _drag?.end();
       _drag = null;
-      _dragTrigger = null;
+      _dragGesture = null;
     });
     _finger = null;
-    _autoScroller.stop();
   }
 
   /// The index of this view's item at [globalPosition], or null if there's
@@ -348,19 +349,20 @@ class _DragSelectViewState extends State<DragSelectView>
   Widget build(BuildContext context) {
     // Removing the recognizer would leave the current drag without an end, so
     // it stays until the finger is lifted.
+    const longPress = DragSelectGesture.longPress;
     final handlesLongPress =
-        _dragTrigger == _longPress || widget.dragTriggers.contains(_longPress);
+        _dragGesture == longPress || _canStartWith(longPress);
 
     final detector = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onLongPressStart: handlesLongPress
-          ? (details) => _startDrag(_longPress, details.globalPosition)
+          ? (details) => _startDrag(longPress, details.globalPosition)
           : null,
       onLongPressMoveUpdate: handlesLongPress
-          ? (details) => _moveDrag(_longPress, details.globalPosition)
+          ? (details) => _moveDrag(longPress, details.globalPosition)
           : null,
-      onLongPressEnd: handlesLongPress ? (_) => _endDrag(_longPress) : null,
-      onLongPressCancel: handlesLongPress ? () => _endDrag(_longPress) : null,
+      onLongPressEnd: handlesLongPress ? (_) => _endDrag(longPress) : null,
+      onLongPressCancel: handlesLongPress ? () => _endDrag(longPress) : null,
       // While dragging, a second finger can't scroll or tap.
       child: IgnorePointer(
         ignoring: _isDragging,
@@ -390,14 +392,20 @@ class _DragSelectViewState extends State<DragSelectView>
           () => DragSelectSwipeRecognizer(
             debugOwner: this,
             findAxis: _findSwipeAxisAt,
-            onStart: (position) => _startDrag(_crossAxis, position),
-            onMove: (position) => _moveDrag(_crossAxis, position),
-            onEnd: () => _endDrag(_crossAxis),
+            onStart: (position) =>
+                _startDrag(DragSelectGesture.crossAxis, position),
+            onMove: (position) =>
+                _moveDrag(DragSelectGesture.crossAxis, position),
+            onEnd: () => _endDrag(DragSelectGesture.crossAxis),
           ),
           (recognizer) => recognizer.gestureSettings = gestureSettings,
         ),
       },
-      child: detector,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _autoScroller.handleTouch(),
+        child: detector,
+      ),
     );
   }
 }

@@ -2,14 +2,35 @@ import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  // Not const, so that equal ones aren't the same object.
-  // ignore: prefer_const_constructors
-  DragSelectTrigger create() => DragSelectTrigger.longPress();
+  final constructors =
+      <String, DragSelectTrigger Function({bool onlyWhenSelecting})>{
+    "longPress": DragSelectTrigger.longPress,
+    "crossAxis": DragSelectTrigger.crossAxis,
+  };
+  for (final MapEntry(key: name, value: create) in constructors.entries) {
+    group("With $name.", () {
+      test("Compares by value.", () {
+        // Not const, so that equal ones aren't the same object.
+        expect(create(), isNot(same(create())));
+        expect(create(), create());
+        expect(create().hashCode, create().hashCode);
+        expect(
+          create(onlyWhenSelecting: true),
+          create(onlyWhenSelecting: true),
+        );
+        expect(create(onlyWhenSelecting: true), isNot(create()));
+      });
 
-  test("Compares by value.", () {
-    expect(create(), isNot(same(create())));
-    expect(create(), create());
-    expect(create().hashCode, create().hashCode);
-    expect(create(), isNot(const DragSelectTrigger.crossAxis()));
+      test("Works at any time by default.", () {
+        expect(create().onlyWhenSelecting, isFalse);
+      });
+    });
+  }
+
+  test("Each gesture is different.", () {
+    expect(
+      const DragSelectTrigger.longPress(),
+      isNot(const DragSelectTrigger.crossAxis()),
+    );
   });
 }

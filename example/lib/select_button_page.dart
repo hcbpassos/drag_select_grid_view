@@ -6,7 +6,8 @@ import 'selectable_item.dart';
 /// Selecting starts with a button instead of a long press, so the app can use
 /// long presses for something else.
 ///
-/// While selecting, swiping sideways over the items selects them.
+/// While selecting, swiping sideways over the items selects them. While not
+/// selecting, sideways swipes are left to the app too.
 class SelectButtonPage extends StatefulWidget {
   const SelectButtonPage({super.key});
 
@@ -58,7 +59,9 @@ class _SelectButtonPageState extends State<SelectButtonPage> {
       ),
       child: DragSelectView(
         controller: controller,
-        dragTriggers: const [DragSelectTrigger.crossAxis()],
+        dragTriggers: const [
+          DragSelectTrigger.crossAxis(onlyWhenSelecting: true),
+        ],
         child: GridView.builder(
           padding: const EdgeInsets.all(8),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

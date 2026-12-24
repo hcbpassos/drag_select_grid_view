@@ -34,8 +34,9 @@ lib/drag_select_grid_view.dart   the public API: exports from src/, by name
 lib/src/                         one file per public class, and the internal ones:
   drag_select_items.dart         the items a view has built, and where the list starts and ends
   drag_select_scope.dart         what a view tells its items
-  drag_select_auto_scroller.dart, drag_select_scrollable.dart
-                                 auto-scroll: when it runs, and the edges of what scrolls
+  drag_select_auto_scroller.dart, drag_select_glide.dart, drag_select_scrollable.dart
+                                 auto-scroll: when it runs, how it slows down before it
+                                 stops, and the edges of what scrolls
   drag_select_back_entries.dart  the back button
   drag_select_swipe_recognizer.dart
                                  the sideways swipe

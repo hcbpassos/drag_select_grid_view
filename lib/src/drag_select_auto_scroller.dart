@@ -3,10 +3,12 @@ import 'package:flutter/widgets.dart';
 
 import 'drag_select_auto_scroll.dart';
 import 'drag_select_controller.dart';
+import 'drag_select_glide.dart';
 import 'drag_select_items.dart';
 import 'drag_select_scrollable.dart';
 
-/// Scrolls while the finger of a drag is near an edge.
+/// Scrolls while the finger of a drag is near an edge, and slows down before it
+/// stops.
 ///
 /// Internal to the package: it must not be exported.
 class DragSelectAutoScroller {
@@ -50,14 +52,19 @@ class DragSelectAutoScroller {
 
   /// The scroll that's going on, or null if there's none.
   ///
-  /// When any part of it changes, another scroll starts.
+  /// When any part of it changes, another scroll starts. While it slows down, the
+  /// finger isn't at the edge anymore.
   ({
     ScrollableState scrollable,
     AxisDirection edge,
     DragSelectAutoScroll autoScroll,
   })? _scroll;
 
-  /// How long [_scroll] has been going on, without what [_longestStep] cut.
+  /// How [_scroll] slows down before it stops, or null if it doesn't yet.
+  DragSelectGlide? _glide;
+
+  /// How long [_scroll] has been going on, or slowing down if there's a [_glide],
+  /// without what [_longestStep] cut.
   var _scrollTime = Duration.zero;
 
   /// Starts or stops scrolling, now that the finger of [drag] is at
@@ -66,19 +73,34 @@ class DragSelectAutoScroller {
     _drag = drag;
     _finger = globalPosition;
     if (_findTarget() == null) {
-      _pause();
+      if (!_slowDown()) _pause();
     } else if (!_ticker.isActive) {
       _lastTick = Duration.zero;
       _ticker.start();
     }
   }
 
-  /// Stops, because the drag ended.
-  void stop() {
+  /// Stops following the finger, because it was lifted.
+  ///
+  /// If the drag was still active, the scroll slows down first. Must be called
+  /// before the drag ends.
+  void release() {
+    final slowsDown = _slowDown();
     _drag = null;
     _finger = null;
     _scrollables = const [];
-    _pause();
+    if (slowsDown) {
+      _beginActivity(_scroll!.scrollable, shouldIgnorePointer: true);
+    } else {
+      _pause();
+    }
+  }
+
+  /// Stops slowing down after [release], because a finger touched the view.
+  ///
+  /// The scrollable does the same by itself, except if the user can't scroll it.
+  void handleTouch() {
+    if (_drag == null) _pause();
   }
 
   /// Stops for good, without telling any listener of the scrollable right away,
@@ -102,6 +124,28 @@ class DragSelectAutoScroller {
     _activity?.end();
     _activity = null;
     _scroll = null;
+    _glide = null;
+  }
+
+  /// Makes [_scroll] slow down, if it doesn't yet.
+  ///
+  /// Returns false if it must stop at once instead, or there's no scroll.
+  bool _slowDown() {
+    final scroll = _scroll;
+    if (scroll == null || (_activity?.isDisposed ?? true)) return false;
+    // Something else ended the drag, or auto-scroll was turned off.
+    if (_drag?.isActive == false || autoScroll.hotspotExtent == 0) return false;
+    if (!_items.isShown(scroll.scrollable) ||
+        !DragSelectScrollable(scroll.scrollable).canScrollTo(scroll.edge)) {
+      return false;
+    }
+    if (_glide == null) {
+      // It didn't move yet.
+      if (_scrollTime == Duration.zero) return false;
+      _glide = DragSelectGlide(scroll.autoScroll.speedAfter(_scrollTime));
+      _scrollTime = Duration.zero;
+    }
+    return true;
   }
 
   void _handleTick(Duration elapsed) {
@@ -111,25 +155,41 @@ class DragSelectAutoScroller {
 
     final target = _findTarget();
     if (target == null) {
-      _pause();
+      if (_slowDown()) {
+        _tickGlide(step);
+      } else {
+        _pause();
+      }
       return;
     }
     final (:scrollable, :edge) = target;
-    if (!_beginActivityOn(scrollable.state)) {
+    if (!_takeOver(scrollable.state)) {
       _scroll = null;
+      _glide = null;
       return;
     }
 
     final scroll =
         (scrollable: scrollable.state, edge: edge, autoScroll: autoScroll);
-    if (scroll != _scroll) {
+    if (scroll != _scroll || _glide != null) {
       _scroll = scroll;
+      _glide = null;
       _scrollTime = Duration.zero;
     }
     final before = autoScroll.distanceAfter(_scrollTime);
     _scrollTime += step;
     final distance = autoScroll.distanceAfter(_scrollTime) - before;
     if (scrollable.scrollTo(edge, distance)) _onScroll();
+  }
+
+  void _tickGlide(Duration step) {
+    final glide = _glide!;
+    final (:scrollable, :edge, autoScroll: _) = _scroll!;
+    final before = glide.distanceAfter(_scrollTime);
+    _scrollTime += step;
+    final distance = glide.distanceAfter(_scrollTime) - before;
+    if (DragSelectScrollable(scrollable).scrollTo(edge, distance)) _onScroll();
+    if (glide.isOverAfter(_scrollTime)) _pause();
   }
 
   /// What to scroll and which way, or null if there's nothing to scroll.
@@ -162,7 +222,7 @@ class DragSelectAutoScroller {
   ///
   /// Returns false while something else moves it, such as an animation of the
   /// app: that one goes first.
-  bool _beginActivityOn(ScrollableState scrollable) {
+  bool _takeOver(ScrollableState scrollable) {
     final current = _activity;
     if (current != null && !current.isDisposed) {
       if (current.scrollable == scrollable) return true;
@@ -170,11 +230,26 @@ class DragSelectAutoScroller {
     }
     _activity = null;
 
+    if (scrollable.position.isScrollingNotifier.value) return false;
+    return _beginActivity(scrollable, shouldIgnorePointer: false);
+  }
+
+  /// Replaces what moves [scrollable]. Listeners aren't told if it was
+  /// auto-scroll already.
+  ///
+  /// Returns false if its position doesn't allow that.
+  bool _beginActivity(
+    ScrollableState scrollable, {
+    required bool shouldIgnorePointer,
+  }) {
     final position = scrollable.position;
-    if (position.isScrollingNotifier.value) return false;
     // All positions of Flutter are delegates.
     if (position case final ScrollActivityDelegate delegate) {
-      final activity = _AutoScrollActivity(delegate, scrollable: scrollable);
+      final activity = _AutoScrollActivity(
+        delegate,
+        scrollable: scrollable,
+        shouldIgnorePointer: shouldIgnorePointer,
+      );
       _activity = activity;
       position.beginActivity(activity);
       return true;
@@ -185,12 +260,16 @@ class DragSelectAutoScroller {
 
 /// Tells a scrollable that auto-scroll is moving it.
 ///
-/// Unlike [ScrollPosition.animateTo], it leaves the items in reach of hit
-/// testing. Unlike a [ScrollPosition.jumpTo] on each frame, it's a single
-/// scroll for whoever listens, with one start and one end, and it leaves the
-/// other scrollables of a [NestedScrollView] where they are.
+/// Unlike [ScrollPosition.animateTo], it can leave the items in reach of hit
+/// testing, which the drag needs. Unlike a [ScrollPosition.jumpTo] on each
+/// frame, it's a single scroll for whoever listens, with one start and one end,
+/// and it leaves the other scrollables of a [NestedScrollView] where they are.
 class _AutoScrollActivity extends ScrollActivity {
-  _AutoScrollActivity(super.delegate, {required this.scrollable});
+  _AutoScrollActivity(
+    super.delegate, {
+    required this.scrollable,
+    required this.shouldIgnorePointer,
+  });
 
   final ScrollableState scrollable;
 
@@ -207,8 +286,10 @@ class _AutoScrollActivity extends ScrollActivity {
   @override
   bool get isScrolling => true;
 
+  /// Once the finger was lifted, as with a fling: the first touch only stops the
+  /// scroll, instead of also tapping an item that moves.
   @override
-  bool get shouldIgnorePointer => false;
+  final bool shouldIgnorePointer;
 
   // Not the speed of auto-scroll: with 0, the content is kept in range if it
   // gets shorter meanwhile.

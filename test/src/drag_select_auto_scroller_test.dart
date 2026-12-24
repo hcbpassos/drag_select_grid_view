@@ -75,11 +75,15 @@ void main() {
   Widget createView({
     Key? key,
     DragSelectAutoScroll autoScroll = const DragSelectAutoScroll.steady(),
+    List<DragSelectTrigger> dragTriggers = const [
+      DragSelectTrigger.longPress(),
+    ],
     Widget? child,
   }) =>
       DragSelectView(
         key: key,
         controller: controller,
+        dragTriggers: dragTriggers,
         autoScroll: autoScroll,
         child: child ?? createGrid(),
       );
@@ -748,41 +752,527 @@ void main() {
     });
   });
 
-  group("It stops.", () {
-    testWidgets("As soon as the finger leaves the edge, until it's back.",
+  group("It slows down before it stops.", () {
+    /// The ways to end it with the finger. The last one is the system's.
+    final endings = <String, Future<void> Function(WidgetTester, TestGesture)>{
+      "leaves the edge": (tester, gesture) =>
+          moveTo(tester, gesture, _atCenter),
+      "is lifted": (_, gesture) => gesture.up(),
+      "is canceled": (_, gesture) => gesture.cancel(),
+    };
+
+    const steady = DragSelectAutoScroll.steady();
+    const accelerating = DragSelectAutoScroll.accelerating();
+
+    /// Scrolls for 2 steps, and then calls [end].
+    Future<TestGesture> scrollAndEnd(
+      WidgetTester tester,
+      Future<void> Function(WidgetTester, TestGesture) end, {
+      Widget? view,
+    }) async {
+      await pumpApp(tester, view ?? createView());
+      final gesture = await drag(tester, to: _atBottom);
+      await pumpSteps(tester, 2);
+      await end(tester, gesture);
+      expect(scrollController.offset, 100);
+      return gesture;
+    }
+
+    for (final name in ["leaves the edge", "is lifted"]) {
+      final end = endings[name]!;
+      for (final framesPerSecond in [10, 60, 120]) {
+        for (final (autoScroll, seconds, distance) in [
+          (steady, 1, 75.0),
+          (accelerating, 6, 150.0),
+          (const DragSelectAutoScroll.steady(speed: 60), 1, 9.0),
+          (const DragSelectAutoScroll.steady(speed: 9000), 1, 150.0),
+        ]) {
+          testWidgets(
+              "When the finger $name, at ${autoScroll.maxSpeed} pixels per "
+              "second, over $distance pixels at $framesPerSecond frames per "
+              "second.", (tester) async {
+            Future<void> pumpFrame() => tester.pump(
+                  Duration(microseconds: (1000000 / framesPerSecond).round()),
+                );
+            await pumpApp(
+              tester,
+              createView(
+                autoScroll: autoScroll,
+                child: createGrid(itemCount: 10000),
+              ),
+            );
+            final gesture = await drag(tester, to: _atBottom);
+            for (var i = 0; i < seconds * framesPerSecond; i++) {
+              await pumpFrame();
+            }
+            final before = scrollController.offset;
+            await end(tester, gesture);
+            expect(scrollController.offset, before);
+
+            var frames = 0;
+            while (scrollController.position.isScrollingNotifier.value) {
+              await pumpFrame();
+              frames++;
+              expect(frames, lessThan(100));
+            }
+            // A frame isn't a whole number of microseconds, so it can take one
+            // more.
+            final expectedFrames =
+                2 * distance / autoScroll.maxSpeed * framesPerSecond;
+            expect(
+              frames,
+              inInclusiveRange(expectedFrames, expectedFrames.ceil() + 1),
+            );
+            expect(
+              scrollController.offset - before,
+              moreOrLessEquals(distance, epsilon: 1e-6),
+            );
+            await expectStopped(tester);
+            if (name == "leaves the edge") await gesture.up();
+          });
+        }
+      }
+    }
+
+    for (final MapEntry(key: name, value: end) in endings.entries) {
+      testWidgets("Evenly, from the speed it had, when the finger $name.",
+          (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        final steps = <double>[];
+        for (var i = 0; i < 30; i++) {
+          final before = scrollController.offset;
+          await tester.pump(const Duration(milliseconds: 10));
+          steps.add(scrollController.offset - before);
+        }
+        // At 500 per second, 10 milliseconds are 5.
+        expect(steps.first, inInclusiveRange(4.9, 5));
+        for (var i = 1; i < steps.length; i++) {
+          expect(steps[i - 1] - steps[i], moreOrLessEquals(1 / 6));
+        }
+        expect(steps.last, inInclusiveRange(0, 0.1));
+        await expectStopped(tester);
+        if (name == "leaves the edge") await gesture.up();
+      });
+
+      testWidgets("Not beyond the end, when the finger $name.", (tester) async {
+        startAt(1800);
+        await pumpApp(
+          tester,
+          createView(child: createGrid(physics: const BouncingScrollPhysics())),
+        );
+        final offsets = <double>[];
+        scrollController.addListener(
+          () => offsets.add(scrollController.offset),
+        );
+        final gesture = await drag(tester, to: _atBottom);
+        await pumpSteps(tester);
+        await end(tester, gesture);
+        await pumpSteps(tester, 3);
+        expect(offsets.first, 1850);
+        expect(offsets.last, 1900);
+        expect(offsets, everyElement(lessThanOrEqualTo(1900)));
+        await expectStopped(tester);
+        if (name == "leaves the edge") await gesture.up();
+      });
+    }
+
+    for (final (name, textDirection, axis, reverse) in [
+      ("vertical", TextDirection.ltr, Axis.vertical, false),
+      ("reversed", TextDirection.ltr, Axis.vertical, true),
+      ("horizontal", TextDirection.ltr, Axis.horizontal, false),
+      ("right-to-left horizontal", TextDirection.rtl, Axis.horizontal, false),
+    ]) {
+      testWidgets("After lifting, over 75 pixels towards the edge, $name.",
+          (tester) async {
+        final (start, end) = switch (axis) {
+          Axis.vertical => (const Offset(300, 5), const Offset(300, 595)),
+          Axis.horizontal => (const Offset(5, 300), const Offset(795, 300)),
+        };
+        final endIsForward = !reverse && textDirection == TextDirection.ltr;
+        for (final (edge, isForward) in [
+          (end, endIsForward),
+          (start, !endIsForward),
+        ]) {
+          startAt(500);
+          await pumpApp(
+            tester,
+            Directionality(
+              textDirection: textDirection,
+              child: createView(
+                key: UniqueKey(),
+                child: createGrid(scrollDirection: axis, reverse: reverse),
+              ),
+            ),
+          );
+          final gesture = await drag(
+            tester,
+            from: const Offset(410, 310),
+            to: edge,
+          );
+          await pumpSteps(tester, 2);
+          final before = scrollController.offset;
+          expect(before, isForward ? 600 : 400);
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(
+            scrollController.offset - before,
+            moreOrLessEquals(isForward ? 75 : -75),
+          );
+        }
+      });
+    }
+
+    testWidgets("From what it had while it was speeding up.", (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          autoScroll: accelerating,
+          child: createGrid(itemCount: 10000),
+        ),
+      );
+      final gesture = await drag(tester, to: _atBottom);
+      // That's 1/3 of the way from 500 to 2000, and 1000 goes the furthest in
+      // 0.3 seconds.
+      await pumpSteps(tester, 23);
+      await tester.pump(const Duration(microseconds: 33333));
+      final before = scrollController.offset;
+      await gesture.up();
+      await pumpSteps(tester, 2);
+      expect(
+        scrollController.offset - before,
+        moreOrLessEquals(150 * 8 / 9, epsilon: 0.01),
+      );
+      await pumpSteps(tester);
+      expect(
+        scrollController.offset - before,
+        moreOrLessEquals(150, epsilon: 0.01),
+      );
+    });
+
+    testWidgets("Not if it didn't move yet.", (tester) async {
+      await pumpApp(tester, createView());
+      final gesture = await drag(tester, to: _atBottom);
+      await moveTo(tester, gesture, _atCenter);
+      await expectStopped(tester);
+      expect(scrollController.offset, 0);
+      await gesture.up();
+    });
+
+    testWidgets("The selection follows a finger that's down until it rests.",
         (tester) async {
       await pumpApp(tester, createView());
       final gesture = await drag(tester, to: _atBottom);
+      await pumpSteps(tester, 3);
+      // It rests at 225, so this gets to the line at 600 in the last step.
+      await moveTo(tester, gesture, const Offset(100, 380));
+      expect(controller.selectedIndexes, _range(12, 20));
       await pumpSteps(tester, 2);
-      await moveTo(tester, gesture, _atCenter);
-      expect(scrollController.offset, 100);
-      await expectStopped(tester);
-
-      await moveTo(tester, gesture, _atBottom);
+      expect(controller.selectedIndexes, _range(12, 20));
       await pumpSteps(tester);
-      expect(scrollController.offset, 100 + _step);
-      await gesture.up();
-    });
-
-    testWidgets("When the finger is lifted.", (tester) async {
-      await pumpApp(tester, createView());
-      final gesture = await drag(tester, to: _atBottom);
-      await pumpSteps(tester, 2);
-      await gesture.up();
-      await expectStopped(tester);
-      expect(scrollController.offset, 100);
+      expect(scrollController.offset, moreOrLessEquals(225));
       expect(controller.selectedIndexes, _range(12, 24));
+
+      // It still does after that.
+      await moveTo(tester, gesture, const Offset(300, 380));
+      expect(controller.selectedIndexes, _range(12, 25));
+      await gesture.up();
+      await expectStopped(tester);
     });
 
-    testWidgets("When the gesture is canceled.", (tester) async {
-      await pumpApp(tester, createView());
+    for (final leavesFirst in [false, true]) {
+      testWidgets(
+          "The selection doesn't change after the finger is lifted, "
+          "${leavesFirst ? "away from" : "at"} the edge.", (tester) async {
+        final asked = <int>[];
+        await pumpApp(
+          tester,
+          DragSelectView(
+            controller: controller,
+            canSelect: (i) {
+              asked.add(i);
+              return true;
+            },
+            child: createGrid(),
+          ),
+        );
+        final gesture = await drag(tester, to: _atBottom);
+        await pumpSteps(tester, 3);
+        if (leavesFirst) {
+          await moveTo(tester, gesture, const Offset(100, 500));
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        final selected = controller.selectedIndexes;
+        asked.clear();
+        var changes = 0;
+        controller.addListener(() => changes++);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(scrollController.offset, moreOrLessEquals(225));
+        expect(controller.selectedIndexes, selected);
+        expect(asked, isEmpty);
+        expect(changes, 0);
+      });
+    }
+
+    testWidgets("Back at the same edge, it goes on without stopping.",
+        (tester) async {
+      final gesture = await scrollAndEnd(tester, endings["leaves the edge"]!);
+      await pumpSteps(tester);
+      final before = scrollController.offset;
+      expect(before, inExclusiveRange(100, 100 + _step));
+      await moveTo(tester, gesture, _atBottom);
+      await pumpSteps(tester, 5);
+      expect(scrollController.offset, moreOrLessEquals(before + 5 * _step));
+      await gesture.up();
+    });
+
+    testWidgets("Back at the same edge, `accelerating` starts over.",
+        (tester) async {
+      await pumpApp(
+        tester,
+        createView(
+          autoScroll: accelerating,
+          child: createGrid(itemCount: 10000),
+        ),
+      );
+      final gesture = await drag(tester, to: _atBottom);
+      await pumpSteps(tester, 60);
+      await moveTo(tester, gesture, _atCenter);
+      await tester.pump(const Duration(milliseconds: 50));
+      final before = scrollController.offset;
+      await moveTo(tester, gesture, _atBottom);
+      await pumpSteps(tester, 5);
+      expect(scrollController.offset, moreOrLessEquals(before + 5 * _step));
+      await gesture.up();
+    });
+
+    testWidgets("At the opposite edge, it turns around at once.",
+        (tester) async {
+      final gesture = await scrollAndEnd(tester, endings["leaves the edge"]!);
+      await pumpSteps(tester);
+      final before = scrollController.offset;
+      await moveTo(tester, gesture, _atTop);
+      await pumpSteps(tester);
+      expect(scrollController.offset, moreOrLessEquals(before - _step));
+      await gesture.up();
+    });
+
+    for (final (name, physics) in [
+      ("", null),
+      (", even if the user can't scroll", const NeverScrollableScrollPhysics()),
+    ]) {
+      testWidgets("A touch on an item only stops it$name.", (tester) async {
+        await scrollAndEnd(
+          tester,
+          endings["is lifted"]!,
+          view: createView(child: createGrid(physics: physics)),
+        );
+        await pumpSteps(tester);
+        final before = scrollController.offset;
+        final selected = controller.selectedIndexes;
+        final touch = await tester.startGesture(_atCenter);
+        await expectStopped(tester);
+        await touch.up();
+        await tester.pump();
+        expect(scrollController.offset, before);
+        expect(controller.selectedIndexes, selected);
+
+        // The next one is a tap as usual.
+        await tester.tapAt(_atCenter);
+        expect(controller.selectedIndexes, isNot(selected));
+      });
+
+      testWidgets("A long press that stops it drags from the item there$name.",
+          (tester) async {
+        await scrollAndEnd(
+          tester,
+          endings["is lifted"]!,
+          view: createView(child: createGrid(physics: physics)),
+        );
+        await pumpSteps(tester);
+        controller.clear();
+        // It's between 100 and 175.
+        final gesture = await longPressAt(tester, const Offset(100, 310));
+        await moveTo(tester, gesture, const Offset(300, 310));
+        expect(controller.selectedIndexes, _range(16, 17));
+        await gesture.up();
+        await expectStopped(tester);
+      });
+    }
+
+    testWidgets("A sideways swipe that stops it selects.", (tester) async {
+      await scrollAndEnd(
+        tester,
+        endings["is lifted"]!,
+        view: createView(
+          dragTriggers: const [
+            DragSelectTrigger.longPress(),
+            DragSelectTrigger.crossAxis(),
+          ],
+        ),
+      );
+      await pumpSteps(tester);
+      final before = scrollController.offset;
+      expect(scrollController.position.isScrollingNotifier.value, isTrue);
+      controller.clear();
+      // The content is between 100 and 175, so this is in the line of 16.
+      final gesture = await tester.startGesture(const Offset(100, 310));
+      await gesture.moveBy(const Offset(40, 0));
+      await moveTo(tester, gesture, const Offset(500, 310));
+      expect(controller.selectedIndexes, _range(16, 18));
+      await gesture.up();
+      await expectStopped(tester);
+      expect(scrollController.offset, before);
+    });
+
+    testWidgets("The user's own scroll goes first.", (tester) async {
+      await scrollAndEnd(tester, endings["is lifted"]!);
+      await pumpSteps(tester);
+      final gesture = await tester.startGesture(_atCenter);
+      // Enough to start scrolling.
+      await gesture.moveBy(const Offset(0, -30));
+      final before = scrollController.offset;
+      await gesture.moveBy(const Offset(0, -80));
+      await pumpSteps(tester, 3);
+      expect(scrollController.offset, moreOrLessEquals(before + 80));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    for (final isLifted in [false, true]) {
+      final end = endings[isLifted ? "is lifted" : "leaves the edge"]!;
+      final when = "with the finger ${isLifted ? "lifted" : "down"}";
+
+      testWidgets("An animation of the app goes first, $when.", (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        await pumpSteps(tester);
+        var isDone = false;
+        scrollController
+            .animateTo(
+              1000,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.linear,
+            )
+            .then((_) => isDone = true);
+        await tester.pumpAndSettle();
+        expect(isDone, isTrue);
+        expect(scrollController.offset, 1000);
+        await expectStopped(tester);
+        if (!isLifted) await gesture.up();
+      });
+
+      testWidgets("A jump of the app ends it, $when.", (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        await pumpSteps(tester);
+        scrollController.jumpTo(1000);
+        await expectStopped(tester);
+        expect(scrollController.offset, 1000);
+        if (!isLifted) await gesture.up();
+      });
+
+      testWidgets("Turning auto-scroll off stops it at once, $when.",
+          (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        await pumpSteps(tester);
+        final before = scrollController.offset;
+        await pumpApp(
+          tester,
+          createView(
+            autoScroll: const DragSelectAutoScroll.steady(hotspotExtent: 0),
+          ),
+        );
+        await expectStopped(tester);
+        expect(scrollController.offset, before);
+        if (!isLifted) await gesture.up();
+      });
+
+      testWidgets("Removing the view leaves nothing running, $when.",
+          (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        await pumpSteps(tester);
+        await pumpApp(tester, const SizedBox());
+        expect(tester.binding.transientCallbackCount, 0);
+        if (!isLifted) await gesture.up();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets("Removing only what scrolls does too, $when.",
+          (tester) async {
+        final gesture = await scrollAndEnd(tester, end);
+        await pumpSteps(tester);
+        await pumpApp(tester, createView(child: const SizedBox.expand()));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        if (!isLifted) await gesture.up();
+      });
+    }
+
+    final endingsByOthers = <String, Future<void> Function(WidgetTester)>{
+      "Clearing": (_) async => controller.clear(),
+      "Setting another selection": (_) async =>
+          controller.selectedIndexes = {1},
+      "Back": (tester) => tester.binding.handlePopRoute(),
+    };
+    for (final MapEntry(key: name, value: end) in endingsByOthers.entries) {
+      testWidgets("$name stops it at once.", (tester) async {
+        final gesture = await scrollAndEnd(tester, endings["leaves the edge"]!);
+        await pumpSteps(tester);
+        final before = scrollController.offset;
+        await end(tester);
+        await expectStopped(tester);
+        expect(scrollController.offset, before);
+        await gesture.up();
+        await expectStopped(tester);
+      });
+
+      testWidgets("$name at the edge stops at once, even if it's lifted then.",
+          (tester) async {
+        final gesture = await scrollAndEnd(tester, (_, __) async {});
+        await end(tester);
+        await gesture.up();
+        await expectStopped(tester);
+        expect(scrollController.offset, 100);
+      });
+    }
+
+    testWidgets("In a NestedScrollView, its header stays.", (tester) async {
+      final bodyKey = GlobalKey();
+      await pumpApp(
+        tester,
+        NestedScrollView(
+          controller: scrollController,
+          headerSliverBuilder: (_, __) => [_createHeader(height: 200)],
+          body: createView(
+            child: GridView.builder(
+              key: bodyKey,
+              gridDelegate: _gridDelegate,
+              itemCount: 100,
+              itemBuilder: (_, i) => _createItem(i),
+            ),
+          ),
+        ),
+      );
+      final body = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byKey(bodyKey),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
       final gesture = await drag(tester, to: _atBottom);
       await pumpSteps(tester, 2);
-      await gesture.cancel();
-      await expectStopped(tester);
-      expect(scrollController.offset, 100);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(body.pixels, moreOrLessEquals(175));
+      expect(scrollController.offset, 0);
     });
+  });
 
+  group("It stops at once.", () {
     testWidgets("When the app sets another selection.", (tester) async {
       await pumpApp(tester, createView());
       final gesture = await drag(tester, to: _atBottom);
@@ -986,8 +1476,22 @@ void main() {
       expect(notifications, hasLength(6));
       expect(scrollController.position.isScrollingNotifier.value, isTrue);
 
+      // Slowing down, going on and slowing down again are all part of it.
+      await moveTo(tester, gesture, _atCenter);
+      await pumpSteps(tester);
+      await moveTo(tester, gesture, _atBottom);
+      await pumpSteps(tester);
+      await moveTo(tester, gesture, _atCenter);
+      await pumpSteps(tester);
       await gesture.up();
-      expect(notifications, hasLength(7));
+      await pumpSteps(tester);
+      expect(scrollController.position.isScrollingNotifier.value, isTrue);
+      expect(notifications, hasLength(10));
+
+      await pumpSteps(tester);
+      expect(notifications.skip(1).take(10),
+          everyElement(isA<ScrollUpdateNotification>()));
+      expect(notifications, hasLength(12));
       expect(notifications.last, isA<ScrollEndNotification>());
       expect(scrollController.position.isScrollingNotifier.value, isFalse);
     });
@@ -1007,6 +1511,12 @@ void main() {
       // The next line gets under the finger in the last step.
       await pumpSteps(tester, 5);
       expect(scrollController.offset, 250);
+      expect(controller.selectedIndexes, _range(12, 32));
+
+      // The same while it slows down. It rests at 325.
+      await moveTo(tester, gesture, const Offset(100, 480));
+      expect(controller.selectedIndexes, _range(12, 28));
+      await pumpSteps(tester, 3);
       expect(controller.selectedIndexes, _range(12, 32));
       await gesture.up();
     });
@@ -1349,6 +1859,20 @@ void main() {
   group("Changing autoScroll during a drag.", () {
     const off = DragSelectAutoScroll.steady(hotspotExtent: 0);
 
+    testWidgets("Another speed applies right away.", (tester) async {
+      await pumpApp(tester, createView());
+      final gesture = await drag(tester, to: _atBottom);
+      await pumpSteps(tester, 2);
+      await pumpApp(
+        tester,
+        createView(autoScroll: const DragSelectAutoScroll.steady(speed: 1200)),
+      );
+      expect(scrollController.offset, 100);
+      await pumpSteps(tester, 3);
+      expect(scrollController.offset, moreOrLessEquals(460));
+      await gesture.up();
+    });
+
     testWidgets("Turning it off stops it.", (tester) async {
       await pumpApp(tester, createView());
       final gesture = await drag(tester, to: _atBottom);
@@ -1444,6 +1968,24 @@ void main() {
         await gesture.up();
       });
     }
+
+    testWidgets("Takes other speeds.", (tester) async {
+      await pumpApp(
+        tester,
+        createLongView(
+          autoScroll: const DragSelectAutoScroll.accelerating(
+            speed: 200,
+            maxSpeed: 5000,
+          ),
+        ),
+      );
+      final gesture = await drag(tester, to: _atBottom);
+      await pumpSteps(tester, 10);
+      expect(scrollController.offset, moreOrLessEquals(200));
+      await pumpSteps(tester, 50);
+      await expectToScroll(tester, 2500);
+      await gesture.up();
+    });
 
     testWidgets("Steady never speeds up.", (tester) async {
       await pumpApp(
@@ -1797,6 +2339,35 @@ void main() {
           for (var i = start; i <= 999; i++) i,
           for (var i = start - 1; i >= 0; i--) i,
         ]);
+        await gesture.up();
+      });
+
+      testWidgets("Even if a frame scrolls several screens.", (tester) async {
+        await pumpApp(
+          tester,
+          DragSelectView(
+            controller: controller,
+            autoScroll: const DragSelectAutoScroll.steady(speed: 30000),
+            canSelect: (i) {
+              asked.add(i);
+              return true;
+            },
+            child: createGrid(itemCount: 2000),
+          ),
+        );
+        final gesture = await drag(tester, to: _atBottom);
+        for (var i = 1; i <= 3; i++) {
+          await pumpSteps(tester);
+          expect(scrollController.offset, i * 3000);
+          expectSelected(12, (i * 3000 + 590) ~/ 100 * 4);
+        }
+        await gesture.moveTo(_atCenter);
+        await pumpSteps(tester);
+        expect(scrollController.offset, moreOrLessEquals(9150));
+        final last = (9150 + 310) ~/ 100 * 4;
+        expectSelected(12, last);
+        // Up to where it was before the finger left the edge.
+        expect(asked.toSet(), _range(12, 380));
         await gesture.up();
       });
 
