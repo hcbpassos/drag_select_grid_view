@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix a screen reader's long press selecting the item in the middle of the view: it now selects the item the user is on ([#118](https://github.com/hcbpassos/drag_select_grid_view/issues/118)).
+
 ## [1.0.0-dev.1] - 23/12/2026
 
 A preview of 1.0. Its API is meant to be final, unless trying it shows a problem. Please [tell us](https://github.com/hcbpassos/drag_select_grid_view/issues) what you find.

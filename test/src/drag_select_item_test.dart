@@ -1,4 +1,7 @@
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
+import 'package:drag_select_grid_view/src/drag_select_controller.dart'
+    show DragSelectControllerGestures;
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -437,6 +440,225 @@ void main() {
       tester.semantics.tap(find.semantics.byLabel("1: false"));
       expect(controller.selectedIndexes, {1});
       semantics.dispose();
+    });
+
+    group("Long press.", () {
+      final longPressable = find.semantics.byAction(SemanticsAction.longPress);
+
+      Widget createGrid({
+        List<DragSelectTrigger> triggers = const [
+          DragSelectTrigger.longPress(),
+        ],
+        DragSelectDrag behavior = const DragSelectDrag.select(),
+        DragSelectTap tapBehavior = const DragSelectTap.toggleWhenSelecting(),
+        bool Function(int index)? canSelect,
+        Widget Function(int index)? itemBuilder,
+      }) =>
+          MaterialApp(
+            home: DragSelectView(
+              controller: controller,
+              dragTriggers: triggers,
+              dragBehavior: behavior,
+              tapBehavior: tapBehavior,
+              canSelect: canSelect,
+              child: GridView.builder(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 4,
+                ),
+                itemCount: 100,
+                itemBuilder: (_, i) => itemBuilder?.call(i) ?? createItem(i),
+              ),
+            ),
+          );
+
+      testWidgets("Selects the item it's on, also after scrolling.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(createGrid());
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        await tester.pump();
+        expect(controller.selectedIndexes, {1});
+        expect(controller.hasActiveDrag, isFalse);
+
+        // The next one adds to the selection.
+        await tester.drag(find.byType(GridView), const Offset(0, -1000));
+        await tester.pumpAndSettle();
+        tester.semantics.longPress(find.semantics.byLabel("29: false"));
+        expect(controller.selectedIndexes, {1, 29});
+        semantics.dispose();
+      });
+
+      testWidgets("Is on the items only, in one element with their label.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(createGrid());
+        List<String> labels() =>
+            [for (final node in longPressable.evaluate()) node.label];
+        final visible = [
+          for (var i = 0; i < 12; i++) "$i: false",
+        ];
+        expect(labels(), containsAll(visible));
+        expect(labels(), everyElement(endsWith(": false")));
+
+        controller.enterSelectionMode();
+        await tester.pump();
+        expect(labels(), everyElement(endsWith(": false")));
+        expect(
+          tester.getSemantics(find.text("1: false")),
+          isSemantics(
+            label: "1: false",
+            hasTapAction: true,
+            hasLongPressAction: true,
+          ),
+        );
+        semantics.dispose();
+      });
+
+      testWidgets("Is only there while a long press can start a drag.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          createGrid(triggers: const [DragSelectTrigger.crossAxis()]),
+        );
+        expect(longPressable, findsNothing);
+
+        await tester.pumpWidget(
+          createGrid(
+            triggers: const [
+              DragSelectTrigger.longPress(onlyWhenSelecting: true),
+            ],
+            // Taps select at any time, so only the long press changes.
+            tapBehavior: const DragSelectTap.toggle(),
+          ),
+        );
+        expect(longPressable, findsNothing);
+
+        controller.enterSelectionMode();
+        await tester.pump();
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        await tester.pump();
+        expect(controller.selectedIndexes, {1});
+
+        controller.clear();
+        await tester.pump();
+        expect(longPressable, findsNothing);
+        semantics.dispose();
+      });
+
+      testWidgets("Does nothing right after the selection was cleared.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.enterSelectionMode();
+        await tester.pumpWidget(
+          createGrid(
+            triggers: const [
+              DragSelectTrigger.longPress(onlyWhenSelecting: true),
+            ],
+          ),
+        );
+        controller.clear();
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        expect(controller.selectedIndexes, isEmpty);
+        semantics.dispose();
+      });
+
+      testWidgets("Selects only what canSelect allows.", (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(createGrid(canSelect: (index) => index != 1));
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        expect(controller.selectedIndexes, isEmpty);
+        tester.semantics.longPress(find.semantics.byLabel("2: false"));
+        expect(controller.selectedIndexes, {2});
+        semantics.dispose();
+      });
+
+      testWidgets("Unselects a selected item with selectOrUnselect().",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.selectedIndexes = {1, 2};
+        await tester.pumpWidget(
+          createGrid(behavior: const DragSelectDrag.selectOrUnselect()),
+        );
+        tester.semantics.longPress(find.semantics.byLabel("1: true"));
+        expect(controller.selectedIndexes, {2});
+        semantics.dispose();
+      });
+
+      testWidgets("Is left to a handler inside the item, until selecting.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        var longPresses = 0;
+        await tester.pumpWidget(
+          createGrid(
+            itemBuilder: (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => GestureDetector(
+                onLongPress: () => longPresses++,
+                child: Text("Item $i"),
+              ),
+            ),
+          ),
+        );
+        tester.semantics.longPress(find.semantics.byLabel("Item 1"));
+        await tester.longPress(find.text("Item 1"));
+        expect(longPresses, 2);
+        expect(controller.selectedIndexes, isEmpty);
+
+        // As by touch, the item's content gets nothing while selecting.
+        controller.enterSelectionMode();
+        await tester.pump();
+        tester.semantics.longPress(find.semantics.byLabel("Item 1"));
+        expect(longPresses, 2);
+        expect(controller.selectedIndexes, {1});
+        semantics.dispose();
+      });
+
+      testWidgets("Is left to a handler around the item, also while selecting.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        var longPresses = 0;
+        await tester.pumpWidget(
+          createGrid(
+            itemBuilder: (i) => GestureDetector(
+              onLongPress: () => longPresses++,
+              child: createItem(i),
+            ),
+          ),
+        );
+        for (var i = 0; i < 2; i++) {
+          longPresses = 0;
+          tester.semantics.longPress(find.semantics.byLabel("1: false"));
+          await tester.longPress(
+            find.text("1: false"),
+            warnIfMissed: false,
+          );
+          expect(longPresses, 2);
+          expect(controller.selectedIndexes, isEmpty);
+          controller.enterSelectionMode();
+          await tester.pump();
+        }
+        semantics.dispose();
+      });
+
+      testWidgets("Isn't left to a handler around the view.", (tester) async {
+        final semantics = tester.ensureSemantics();
+        var longPresses = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: GestureDetector(
+              onLongPress: () => longPresses++,
+              child: DragSelectView(
+                controller: controller,
+                child: ListView(children: [createItem(0), createItem(1)]),
+              ),
+            ),
+          ),
+        );
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        expect(controller.selectedIndexes, {1});
+        expect(longPresses, 0);
+        semantics.dispose();
+      });
     });
   });
 }

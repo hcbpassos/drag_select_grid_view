@@ -245,6 +245,22 @@ While selecting, going back clears the selection and leaves the selection mode. 
 - A page with `PopScope(canPop: false)` gets the back press first, and the selection stays. To have it cleared first, make `canPop` true while selecting.
 - With tabs that are kept alive, going back on another tab first clears the selection that's out of sight. To avoid it, call `controller.clear()` when the user changes tabs.
 
+## Screen readers
+
+A screen reader's long press selects the item the user is on, whenever a long press can start a drag. A tap works as it does by touch. A long-press handler of your own, around the `DragSelectItem` or inside it, goes first here too.
+
+The package doesn't say which items are selected, because how to say it is up to your app. Add it in the `builder`:
+
+```dart
+DragSelectItem(
+  index: index,
+  builder: (context, isSelected) => Semantics(
+    selected: isSelected,
+    child: PhotoTile(photos[index], isSelected),
+  ),
+)
+```
+
 ## DragSelectGridView
 
 `DragSelectGridView` is a shortcut for a simple grid. It selects the same way and takes the same options:

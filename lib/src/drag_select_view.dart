@@ -209,6 +209,19 @@ class _DragSelectViewState extends State<DragSelectView>
         canSelect: widget.canSelect,
       );
 
+  /// Does what a long press without moving does, for a screen reader.
+  void _handleLongPressItem(int index) {
+    // The selection was cleared, and this view isn't built again yet.
+    if (!_canStartWith(DragSelectGesture.longPress)) return;
+    widget.controller
+        .startDrag(
+          index,
+          behavior: widget.dragBehavior,
+          canSelect: widget.canSelect,
+        )
+        .end();
+  }
+
   bool _canStartWith(DragSelectGesture gesture) => widget.dragTriggers
       .allow(gesture, isSelecting: widget.controller.isSelecting);
 
@@ -355,6 +368,9 @@ class _DragSelectViewState extends State<DragSelectView>
 
     final detector = GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // A screen reader would long-press the middle of the view. Each item has
+      // the action instead.
+      excludeFromSemantics: true,
       onLongPressStart: handlesLongPress
           ? (details) => _startDrag(longPress, details.globalPosition)
           : null,
@@ -372,6 +388,8 @@ class _DragSelectViewState extends State<DragSelectView>
           selectedIndexes: widget.controller.selectedIndexes,
           tapsSelect: _tapsSelect,
           onTapItem: _handleTapItem,
+          longPressSelects: _canStartWith(longPress),
+          onLongPressItem: _handleLongPressItem,
           child: NotificationListener<Notification>(
             onNotification: _handleNotification,
             child: widget.child,

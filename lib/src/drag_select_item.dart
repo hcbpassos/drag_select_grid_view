@@ -1,6 +1,7 @@
 /// @docImport 'drag_select_view.dart';
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'drag_select_items.dart';
@@ -15,6 +16,10 @@ import 'drag_select_scope.dart';
 /// example, a long press that works while selecting too, with an empty
 /// [DragSelectView.dragTriggers]. A [Hero] goes inside [builder], because
 /// Flutter shows it outside the view while it flies.
+///
+/// Screen readers can tap and long-press the item when the user can. They don't
+/// say whether it's selected: for that, put a [Semantics] with
+/// [SemanticsProperties.selected] in [builder].
 class DragSelectItem extends StatelessWidget {
   /// Creates the item at [index].
   const DragSelectItem({
@@ -50,7 +55,7 @@ class DragSelectItem extends StatelessWidget {
       );
 }
 
-/// Handles taps on an item, and lets the view find it.
+/// Handles taps on an item, and long presses of a screen reader, and lets the view find it.
 class _ItemTouchArea extends StatefulWidget {
   const _ItemTouchArea({required this.index, required this.child});
 
@@ -69,6 +74,19 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
     if (items != _items) _items?.remove(context);
     _items = items;
     items?.add(context, widget.index);
+  }
+
+  /// Whether something between the view and this item handles long presses, and
+  /// so gets them before the view does.
+  bool _isInsideLongPressHandler() {
+    var isInside = false;
+    context.visitAncestorElements((ancestor) {
+      final widget = ancestor.widget;
+      isInside = widget is RawGestureDetector &&
+          widget.gestures.containsKey(LongPressGestureRecognizer);
+      return !isInside && widget is! DragSelectScope;
+    });
+    return isInside;
   }
 
   @override
@@ -90,6 +108,8 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
     // Without a view, a release build still shows the item.
     final items = scope?.items;
     final tapsSelect = scope?.tapsSelect ?? false;
+    final longPressSelects =
+        (scope?.longPressSelects ?? false) && !_isInsideLongPressHandler();
     _recordIn(items);
 
     return MetaData(
@@ -97,10 +117,15 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
           ? null
           : DragSelectItemTag(items: items, index: widget.index),
       behavior: HitTestBehavior.opaque,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: tapsSelect ? () => scope?.onTapItem(widget.index) : null,
-        child: IgnorePointer(ignoring: tapsSelect, child: widget.child),
+      child: Semantics(
+        onLongPress: longPressSelects
+            ? () => scope?.onLongPressItem(widget.index)
+            : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: tapsSelect ? () => scope?.onTapItem(widget.index) : null,
+          child: IgnorePointer(ignoring: tapsSelect, child: widget.child),
+        ),
       ),
     );
   }

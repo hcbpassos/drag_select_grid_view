@@ -20,6 +20,8 @@ class DragSelectScope extends InheritedTheme {
     required this.selectedIndexes,
     required this.tapsSelect,
     required this.onTapItem,
+    required this.longPressSelects,
+    required this.onLongPressItem,
     required super.child,
   });
 
@@ -39,14 +41,24 @@ class DragSelectScope extends InheritedTheme {
   /// Called with the index of an item when it's tapped.
   final ValueChanged<int> onTapItem;
 
+  /// Whether a long press on an item may change the selection.
+  ///
+  /// The view itself handles the touch. This is for the item to tell screen
+  /// readers.
+  final bool longPressSelects;
+
+  /// Called with the index of an item when a screen reader long-presses it.
+  final ValueChanged<int> onLongPressItem;
+
   /// The scope of the closest view, or null if there's none.
   ///
-  /// [context] rebuilds when [tapsSelect] changes, but not when the selection
-  /// does. It must not call [isSelectedOf] too: only the last call counts.
+  /// [context] rebuilds when [tapsSelect] or [longPressSelects] changes, but not
+  /// when the selection does. It must not call [isSelectedOf] too: only the last
+  /// call counts.
   static DragSelectScope? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType(aspect: _tapsSelectAspect);
+      context.dependOnInheritedWidgetOfExactType(aspect: _gesturesAspect);
 
-  static const _tapsSelectAspect = #tapsSelect;
+  static const _gesturesAspect = #gestures;
 
   /// Whether the item at [index] is selected in the closest view.
   ///
@@ -67,18 +79,24 @@ class DragSelectScope extends InheritedTheme {
         selectedIndexes: selectedIndexes,
         tapsSelect: false,
         onTapItem: onTapItem,
+        longPressSelects: false,
+        onLongPressItem: onLongPressItem,
         child: child,
       );
 
   @override
   bool updateShouldNotify(DragSelectScope oldWidget) =>
-      tapsSelect != oldWidget.tapsSelect ||
+      _haveGesturesChanged(oldWidget) ||
       !identical(selectedIndexes, oldWidget.selectedIndexes);
 
   bool _hasChanged(DragSelectScope oldWidget, Object? aspect) => aspect is int
       ? selectedIndexes.contains(aspect) !=
           oldWidget.selectedIndexes.contains(aspect)
-      : tapsSelect != oldWidget.tapsSelect;
+      : _haveGesturesChanged(oldWidget);
+
+  bool _haveGesturesChanged(DragSelectScope oldWidget) =>
+      tapsSelect != oldWidget.tapsSelect ||
+      longPressSelects != oldWidget.longPressSelects;
 
   @override
   InheritedElement createElement() => _DragSelectScopeElement(this);
