@@ -1,7 +1,19 @@
 ## Unreleased
 
+* **Breaking change.** A new API. `DragSelectView` adds the selection to your own grid, list or scroll view, and `DragSelectController` replaces `DragSelectGridViewController` and `Selection`. `DragSelectGridView` is still there, with other parameters. The [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md) has every old name with its replacement, and what behaves differently.
+* Add `DragSelectView` and `DragSelectItem`, which work with slivers, several sections and lists too ([#12](https://github.com/hcbpassos/drag_select_grid_view/issues/12)).
+* Add `canSelect`, to limit how many items can be selected or to lock some of them ([#9](https://github.com/hcbpassos/drag_select_grid_view/issues/9)).
+* Add `DragSelectController.enterSelectionMode()` and `isSelecting`, for a "Select" button. A single back press leaves the mode and clears the selection ([#32](https://github.com/hcbpassos/drag_select_grid_view/issues/32)).
+* Add `DragSelectTap.replace()`: a tap selects the item and unselects all others ([#26](https://github.com/hcbpassos/drag_select_grid_view/issues/26)).
+* Add `DragSelectDrag.selectOrUnselect()`: a drag that starts on a selected item unselects ([#43](https://github.com/hcbpassos/drag_select_grid_view/issues/43)).
+* Add `DragSelectAutoScroll.accelerating()`: auto-scroll that speeds up. Built on the work of [@ujwalbasnet1](https://github.com/ujwalbasnet1) ([#33](https://github.com/hcbpassos/drag_select_grid_view/pull/33)).
+* Add `DragSelectTrigger.crossAxis()`: while selecting, a sideways swipe selects without another long press. Built on the work of [@andrzejchm](https://github.com/andrzejchm) ([#41](https://github.com/hcbpassos/drag_select_grid_view/pull/41)).
+* Dragging back now restores what was selected before the drag, instead of unselecting it ([#94](https://github.com/hcbpassos/drag_select_grid_view/issues/94)).
+* Auto-scroll now stops at once when the finger leaves the edge. It used to go on for about 100 pixels.
+* Fix auto-scroll going the wrong way in a horizontal grid in a right-to-left language ([#109](https://github.com/hcbpassos/drag_select_grid_view/pull/109)).
+* Fix Android's predictive back closing the app, instead of clearing the selection, on the first page of an app ([#108](https://github.com/hcbpassos/drag_select_grid_view/pull/108)).
 * Fix dragging into empty space in a horizontal or right-to-left grid selecting the wrong items: crossing the gap between two items of a horizontal grid selected everything up to the last item, and dragging past the last item, to the right of a horizontal grid or to the left of a right-to-left one, didn't select up to it ([#91](https://github.com/hcbpassos/drag_select_grid_view/issues/91)).
-* Fix the `gridController` docs, which said the grid disposes the controller when it's removed: it only stops listening to it, and the app that created the controller disposes it ([#89](https://github.com/hcbpassos/drag_select_grid_view/issues/89)).
+* The package no longer depends on `collection`.
 
 ## [0.7.8] - 20/12/2026
 

@@ -20,17 +20,18 @@
 
 import 'package:material_ui/material_ui.dart';
 
+/// A tile that shrinks and gets darker when it's selected.
 class SelectableItem extends StatefulWidget {
   const SelectableItem({
     super.key,
-    required this.index,
-    required this.color,
-    required this.selected,
+    required this.label,
+    required this.isSelected,
+    this.color = Colors.blue,
   });
 
-  final int index;
+  final String label;
+  final bool isSelected;
   final MaterialColor color;
-  final bool selected;
 
   @override
   State<SelectableItem> createState() => _SelectableItemState();
@@ -46,7 +47,7 @@ class _SelectableItemState extends State<SelectableItem>
     super.initState();
 
     _controller = AnimationController(
-      value: widget.selected ? 1 : 0,
+      value: widget.isSelected ? 1 : 0,
       duration: kThemeChangeDuration,
       vsync: this,
     );
@@ -62,8 +63,8 @@ class _SelectableItemState extends State<SelectableItem>
   @override
   void didUpdateWidget(SelectableItem oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected != widget.selected) {
-      if (widget.selected) {
+    if (oldWidget.isSelected != widget.isSelected) {
+      if (widget.isSelected) {
         _controller.forward();
       } else {
         _controller.reverse();
@@ -96,9 +97,9 @@ class _SelectableItemState extends State<SelectableItem>
       child: Container(
         alignment: Alignment.center,
         child: Text(
-          'Item\n#${widget.index}',
+          widget.label,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, color: Colors.white),
+          style: const TextStyle(color: Colors.white),
         ),
       ),
     );

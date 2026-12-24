@@ -1,16 +1,17 @@
 name: drag_select_grid_view
-description: Grid that supports both dragging and tapping to select its items.
+description: Select items by tapping and dragging, in any grid, list or scroll view. With auto-scroll, limits, a selection mode and a back button that clears it.
 version: 0.7.8
 homepage: https://github.com/hcbpassos/drag_select_grid_view
 issue_tracker: https://github.com/hcbpassos/drag_select_grid_view/issues
 topics:
   - grid
+  - list
   - selection
   - drag
   - widget
 
 environment:
-  # Flutter 3.24 is the oldest that builds lib/: it passes hitTestBehavior to GridView.builder, new in 3.24.
+  # Flutter 3.24 is the oldest that builds lib/: its back entries extend PopEntry<Object?>, generic since 3.24.
   # https://github.com/hcbpassos/drag_select_grid_view/issues/68
   sdk: '>=3.5.0 <4.0.0'
   flutter: '>=3.24.0'
@@ -18,9 +19,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
-  # Flutter pins collection; 1.18.0 is the version Flutter 3.24, the oldest supported, ships.
-  collection: ^1.18.0
 
 dev_dependencies:
   flutter_test:
