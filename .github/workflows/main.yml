@@ -26,6 +26,23 @@ jobs:
       run: flutter analyze
       working-directory: example
 
+  minimum-flutter:
+    # lib/ has to build on the oldest Flutter that pubspec.yaml allows: keep the version here the same as there.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.24.0
+        cache: true
+    - name: Leave out what needs a newer Flutter, and the package's users don't get
+      run: |
+        rm -r example analysis_options.yaml
+        flutter pub remove flutter_lints material_ui
+    - name: Analyze lib/
+      run: flutter analyze --no-fatal-infos lib
+
   test:
     runs-on: ubuntu-latest
     steps:
