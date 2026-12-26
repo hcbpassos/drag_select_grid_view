@@ -442,6 +442,257 @@ void main() {
       semantics.dispose();
     });
 
+    group("One element while selecting.", () {
+      Widget createGrid(Widget Function(int index) itemBuilder) => createView(
+            child: GridView.count(
+              crossAxisCount: 4,
+              children: [for (var i = 0; i < 4; i++) itemBuilder(i)],
+            ),
+          );
+
+      /// The labels of what a screen reader stops at.
+      List<String> labels(WidgetTester tester) => [
+            for (final node
+                in tester.semantics.simulatedAccessibilityTraversal())
+              node.getSemanticsData().label,
+          ];
+
+      final contents = <String, Widget Function(Widget child)>{
+        "a tap handler": (child) => GestureDetector(
+              onTap: () => fail("The content was tapped."),
+              child: child,
+            ),
+        "a long-press handler": (child) => GestureDetector(
+              onLongPress: () => fail("The content was long-pressed."),
+              child: child,
+            ),
+        "no handler": (child) => child,
+        "a card with handlers": (child) => Card(
+              child: InkWell(
+                onTap: () => fail("The content was tapped."),
+                onLongPress: () => fail("The content was long-pressed."),
+                child: child,
+              ),
+            ),
+      };
+      for (final MapEntry(key: name, value: wrap) in contents.entries) {
+        testWidgets(
+            "Content with $name has its label and the actions together.",
+            (tester) async {
+          final semantics = tester.ensureSemantics();
+          controller.selectedIndexes = {0};
+          await tester.pumpWidget(
+            createGrid(
+              (i) => DragSelectItem(
+                index: i,
+                builder: (_, isSelected) => wrap(
+                  Semantics(
+                    selected: isSelected,
+                    child: Center(child: Text("Item $i")),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(labels(tester), ["Item 0", "Item 1", "Item 2", "Item 3"]);
+          for (final (i, action) in [
+            (1, SemanticsAction.tap),
+            (2, SemanticsAction.longPress),
+          ]) {
+            final node = tester.getSemantics(find.text("Item $i"));
+            expect(
+              node,
+              isSemantics(
+                label: "Item $i",
+                hasTapAction: true,
+                hasLongPressAction: true,
+                isSelected: false,
+              ),
+            );
+            node.owner!.performAction(node.id, action);
+            await tester.pump();
+            expect(controller.selectedIndexes, contains(i));
+          }
+          semantics.dispose();
+        });
+      }
+
+      testWidgets("Content with a button is apart again after selecting.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final taps = <String>[];
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => GestureDetector(
+                onTap: () => taps.add("Item $i"),
+                child: Column(
+                  children: [
+                    Text("Item $i"),
+                    TextButton(
+                      onPressed: () => taps.add("Button $i"),
+                      child: Text("Button $i"),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final apart = [
+          for (var i = 0; i < 4; i++) ...["Item $i", "Button $i"],
+        ];
+        expect(labels(tester), unorderedEquals(apart));
+
+        controller.enterSelectionMode();
+        await tester.pumpAndSettle();
+        expect(
+          labels(tester),
+          [for (var i = 0; i < 4; i++) "Item $i\nButton $i"],
+        );
+
+        controller.clear();
+        await tester.pumpAndSettle();
+        expect(labels(tester), unorderedEquals(apart));
+        tester.semantics.tap(find.semantics.byLabel("Item 1"));
+        tester.semantics.tap(find.semantics.byLabel("Button 1"));
+        expect(taps, ["Item 1", "Button 1"]);
+        expect(controller.selectedIndexes, isEmpty);
+        semantics.dispose();
+      });
+
+      testWidgets("A screen reader stays on the item it long-presses.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(createGrid(createItem));
+        final id = tester.getSemantics(find.text("1: false")).id;
+        tester.semantics.longPress(find.semantics.byLabel("1: false"));
+        await tester.pump();
+        expect(tester.getSemantics(find.text("1: true")).id, id);
+        semantics.dispose();
+      });
+
+      testWidgets("Content with a list can start and stop being one.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => ListView(
+                children: [Text("Title $i"), Text("Text $i")],
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 2; i++) {
+          controller.enterSelectionMode();
+          await tester.pumpAndSettle();
+          expect(labels(tester), contains("Title 1\nText 1"));
+          controller.clear();
+          await tester.pumpAndSettle();
+          expect(labels(tester), containsAll(["Title 1", "Text 1"]));
+        }
+        semantics.dispose();
+      });
+
+      testWidgets("A disabled button in the content doesn't disable the item.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.enterSelectionMode();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) =>
+                  TextButton(onPressed: null, child: Text("Item $i")),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(find.text("Item 1")),
+          isSemantics(label: "Item 1", hasTapAction: true, isEnabled: true),
+        );
+        semantics.dispose();
+      });
+
+      testWidgets("Content that gets and loses a card stays one.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final hasCard = ValueNotifier(false);
+        addTearDown(hasCard.dispose);
+        controller.enterSelectionMode();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => ValueListenableBuilder(
+                valueListenable: hasCard,
+                builder: (_, value, child) =>
+                    value ? Card(child: child) : child!,
+                child: Text("Item $i"),
+              ),
+            ),
+          ),
+        );
+        for (final value in [false, true, false]) {
+          hasCard.value = value;
+          await tester.pumpAndSettle();
+          expect(labels(tester), ["Item 0", "Item 1", "Item 2", "Item 3"]);
+          expect(
+            tester.getSemantics(find.text("Item 1")),
+            isSemantics(label: "Item 1", hasTapAction: true),
+          );
+        }
+        semantics.dispose();
+      });
+
+      final surroundings = <String, Widget Function(int index, Widget item)>{
+        "a label": (i, item) => Semantics(label: "Item $i", child: item),
+        "a label and a stack": (i, item) =>
+            Semantics(label: "Item $i", child: Stack(children: [item])),
+        "a title": (i, item) =>
+            Column(children: [Expanded(child: item), Text("Item $i")]),
+      };
+      for (final MapEntry(key: name, value: wrap) in surroundings.entries) {
+        for (final hasHandler in [false, true]) {
+          testWidgets(
+              "An item without a label is one with $name around it, "
+              "${hasHandler ? "with" : "without"} a tap handler inside.",
+              (tester) async {
+            final semantics = tester.ensureSemantics();
+            await tester.pumpWidget(
+              createGrid(
+                (i) => wrap(
+                  i,
+                  DragSelectItem(
+                    index: i,
+                    builder: (_, __) => GestureDetector(
+                      onTap: hasHandler ? () {} : null,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            const items = ["Item 0", "Item 1", "Item 2", "Item 3"];
+            expect(labels(tester), items);
+            controller.enterSelectionMode();
+            await tester.pumpAndSettle();
+            expect(labels(tester), items);
+            tester.semantics.tap(find.semantics.byLabel("Item 1"));
+            expect(controller.selectedIndexes, {1});
+            semantics.dispose();
+          });
+        }
+      }
+    });
+
     group("Long press.", () {
       final longPressable = find.semantics.byAction(SemanticsAction.longPress);
 

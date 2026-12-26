@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix screen readers stopping twice at an item while selecting, once without its label, when its content has a tap handler or is a `Card`: the item is now one element, with its label and its actions ([#126](https://github.com/hcbpassos/drag_select_grid_view/issues/126)).
+
 ## [1.0.0] - 25/12/2026
 
 **Breaking change** if you come from 0.7: the API is new. You keep your own grid, list or scroll view, and add the selection to it with `DragSelectView`. The [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md) has every old name with its replacement, and what behaves differently. All that's new is listed under 1.0.0-dev.1, below.
