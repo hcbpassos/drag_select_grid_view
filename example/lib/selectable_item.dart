@@ -94,12 +94,16 @@ class _SelectableItemState extends State<SelectableItem>
           ),
         );
       },
-      child: Container(
-        alignment: Alignment.center,
-        child: Text(
-          widget.label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white),
+      // Screen readers say whether it's selected.
+      child: Semantics(
+        selected: widget.isSelected,
+        child: Container(
+          alignment: Alignment.center,
+          child: Text(
+            widget.label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white),
+          ),
         ),
       ),
     );

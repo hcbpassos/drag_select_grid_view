@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fix a screen reader's long press selecting the item in the middle of the view: it now selects the item the user is on ([#118](https://github.com/hcbpassos/drag_select_grid_view/issues/118)).
 * Fix auto-scroll selecting nothing while the finger is still between two columns, or on the margin beside the items: it now selects up to the nearest item of that line ([#119](https://github.com/hcbpassos/drag_select_grid_view/issues/119)).
 
 ## [1.0.0-dev.1] - 23/12/2026
