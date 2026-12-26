@@ -1,4 +1,8 @@
-## Unreleased
+## [1.0.0] - 25/12/2026
+
+**Breaking change** if you come from 0.7: the API is new. You keep your own grid, list or scroll view, and add the selection to it with `DragSelectView`. The [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md) has every old name with its replacement, and what behaves differently. All that's new is listed under 1.0.0-dev.1, below.
+
+Since 1.0.0-dev.1, the API is the same:
 
 * Fix a screen reader's long press selecting the item in the middle of the view: it now selects the item the user is on ([#118](https://github.com/hcbpassos/drag_select_grid_view/issues/118)).
 * Fix auto-scroll selecting nothing while the finger is still between two columns, or on the margin beside the items: it now selects up to the nearest item of that line ([#119](https://github.com/hcbpassos/drag_select_grid_view/issues/119)).

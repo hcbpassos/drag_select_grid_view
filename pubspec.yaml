@@ -1,6 +1,6 @@
 name: drag_select_grid_view
 description: Select items by tapping and dragging, in any grid, list or scroll view. With auto-scroll, limits, a selection mode and a back button that clears it.
-version: 1.0.0-dev.1
+version: 1.0.0
 homepage: https://github.com/hcbpassos/drag_select_grid_view
 issue_tracker: https://github.com/hcbpassos/drag_select_grid_view/issues
 topics:
