@@ -194,6 +194,7 @@ DragSelectItem(
 
 - **Nested scrolling:** auto-scroll only moves what's inside the `DragSelectView`. If your grid is inside something else that scrolls, put the view around the outer one.
 - **`Hero`:** put it inside the `builder` of `DragSelectItem`, not around it.
+- **`Draggable`:** its `feedback` is shown outside the `DragSelectView`, so give it the tile itself, without `DragSelectItem`.
 - **Removal animations:** while an item is being removed, as in `AnimatedList.removeItem`, build it without `DragSelectItem`.
 - **`PopScope(canPop: false)`** on the page gets the back press first, and the selection stays. To have it cleared first, make `canPop` true while selecting.
 - **App bar:** an `AppBar` shows a back button while selecting, even on the first page of the app. To turn that off, set `impliesAppBarDismissal` to false.

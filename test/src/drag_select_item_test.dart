@@ -247,6 +247,52 @@ void main() {
       );
     });
 
+    group("In the feedback of a Draggable.", () {
+      Future<TestGesture> startDrag(
+        WidgetTester tester, {
+        required Widget feedback,
+      }) async {
+        await tester.pumpWidget(
+          createView(
+            child: ListView(
+              children: [
+                Draggable(data: 0, feedback: feedback, child: createItem(0)),
+              ],
+            ),
+          ),
+        );
+        final gesture =
+            await tester.startGesture(tester.getCenter(find.text("0: false")));
+        await gesture.moveBy(const Offset(50, 0));
+        await tester.pump();
+        return gesture;
+      }
+
+      testWidgets("An item fails, and the error says what to use instead.",
+          (tester) async {
+        final gesture = await startDrag(tester, feedback: createItem(0));
+        expect(
+          tester.takeException(),
+          isAssertionError.having(
+            (e) => e.message,
+            "message",
+            contains("the feedback of a Draggable, use there what its builder "
+                "returns, without the DragSelectItem"),
+          ),
+        );
+        await gesture.up();
+      });
+
+      testWidgets("What the item's builder returns is fine.", (tester) async {
+        final gesture =
+            await startDrag(tester, feedback: const Text("feedback"));
+        expect(tester.takeException(), isNull);
+        expect(find.text("feedback"), findsOneWidget);
+        expect(find.text("0: false"), findsOneWidget);
+        await gesture.up();
+      });
+    });
+
     test("A negative index fails.", () {
       expect(
         () => createItem(-1),
