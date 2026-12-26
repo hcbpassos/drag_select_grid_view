@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix auto-scroll selecting nothing while the finger is still between two columns, or on the margin beside the items: it now selects up to the nearest item of that line ([#119](https://github.com/hcbpassos/drag_select_grid_view/issues/119)).
+
 ## [1.0.0-dev.1] - 23/12/2026
 
 A preview of 1.0. Its API is meant to be final, unless trying it shows a problem. Please [tell us](https://github.com/hcbpassos/drag_select_grid_view/issues) what you find.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -141,6 +143,68 @@ class DragSelectItems {
       return first.value;
     }
     return isCurrentGone ? last.value : null;
+  }
+
+  /// The closest position to [globalPosition] that's on an item of [scrollable]
+  /// in the same line, such as when it's between two columns.
+  ///
+  /// Null if there's no item beside it, as on a header or between two lines.
+  /// Something else may cover the item there.
+  Offset? findPositionBeside(
+    Offset globalPosition,
+    ScrollableState scrollable,
+  ) {
+    final viewBox = _view.findRenderObject()! as RenderBox;
+    final position = viewBox.globalToLocal(globalPosition);
+    final (mainAxis, crossAxis) =
+        switch (axisDirectionToAxis(scrollable.axisDirection)) {
+      Axis.vertical => (AxisDirection.down, AxisDirection.right),
+      Axis.horizontal => (AxisDirection.right, AxisDirection.down),
+    };
+    bool isWithin(Rect rect, AxisDirection direction) {
+      final (:start, :end) = _spanAlong(direction, rect);
+      final along = _positionAlong(direction, position);
+      return along >= start && along < end;
+    }
+
+    bool shareLine(Rect a, Rect b) {
+      final spanOfA = _spanAlong(mainAxis, a);
+      final spanOfB = _spanAlong(mainAxis, b);
+      return !_isAtOrPast(spanOfA.start, spanOfB.end) &&
+          !_isAtOrPast(spanOfB.start, spanOfA.end);
+    }
+
+    final rects = <Rect>[];
+    for (final item in _indexes.keys.where(_isVisible)) {
+      final scrollables = _scrollablesAround(item);
+      if (!scrollables.contains(scrollable)) continue;
+      // Some items are laid out beyond the edges of what scrolls them.
+      final rect = scrollables.map(_findVisibleArea).fold(
+            _rectOf(item),
+            (rect, visibleArea) => rect.intersect(visibleArea),
+          );
+      if (!rect.isEmpty) rects.add(rect);
+    }
+    Rect? nearest;
+    var nearestPosition = Offset.infinite;
+    for (final rect in rects.where((rect) => isWithin(rect, mainAxis))) {
+      final closest = _closestIn(rect, position);
+      if ((closest - position).distanceSquared <
+          (nearestPosition - position).distanceSquared) {
+        nearest = rect;
+        nearestPosition = closest;
+      }
+    }
+    if (nearest == null) return null;
+
+    // With items of different sizes, it can be between two of its own column,
+    // next to a longer one of another. That's between two lines.
+    final line = nearest;
+    if (rects
+        .any((rect) => isWithin(rect, crossAxis) && shareLine(rect, line))) {
+      return null;
+    }
+    return viewBox.localToGlobal(nearestPosition);
   }
 
   /// The scrollables that can bring other items to where the one at [index] is,
@@ -314,6 +378,17 @@ class DragSelectItems {
 /// outside the visible area counts as being exactly at its edge.
 bool _isAtOrPast(double position, double edge) =>
     position >= edge - precisionErrorTolerance;
+
+/// The closest position to [position] that's in [rect].
+Offset _closestIn(Rect rect, Offset position) {
+  // The end of an area isn't part of it.
+  double keep(double position, double start, double end) =>
+      position.clamp(start, math.max(start, end - 1));
+  return Offset(
+    keep(position.dx, rect.left, rect.right),
+    keep(position.dy, rect.top, rect.bottom),
+  );
+}
 
 /// How far [offset] is along [direction].
 double _positionAlong(AxisDirection direction, Offset offset) =>
