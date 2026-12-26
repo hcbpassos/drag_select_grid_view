@@ -67,17 +67,34 @@ class DragSelectAutoScroller {
   /// without what [_longestStep] cut.
   var _scrollTime = Duration.zero;
 
+  /// What moved since the last [follow], or null if nothing did.
+  ///
+  /// It's how the drag gets to what the last frame of a scroll brought, when
+  /// there's nothing to scroll anymore.
+  ScrollableState? _moved;
+
   /// Starts or stops scrolling, now that the finger of [drag] is at
   /// [globalPosition], or that something changed under it.
-  void follow(SelectionDrag drag, Offset globalPosition) {
+  ///
+  /// Returns what it scrolls, or just did, or null if there's none.
+  DragSelectScrollable? follow(SelectionDrag drag, Offset globalPosition) {
     _drag = drag;
     _finger = globalPosition;
-    if (_findTarget() == null) {
-      if (!_slowDown()) _pause();
-    } else if (!_ticker.isActive) {
-      _lastTick = Duration.zero;
-      _ticker.start();
+    final moved = _moved;
+    _moved = null;
+
+    final target = _findTarget();
+    if (target != null) {
+      if (!_ticker.isActive) {
+        _lastTick = Duration.zero;
+        _ticker.start();
+      }
+      return target.scrollable;
     }
+    if (!_slowDown()) _pause();
+    return moved != null && drag.isActive && _items.isShown(moved)
+        ? DragSelectScrollable(moved)
+        : null;
   }
 
   /// Stops following the finger, because it was lifted.
@@ -88,6 +105,7 @@ class DragSelectAutoScroller {
     final slowsDown = _slowDown();
     _drag = null;
     _finger = null;
+    _moved = null;
     _scrollables = const [];
     if (slowsDown) {
       _beginActivity(_scroll!.scrollable, shouldIgnorePointer: true);
@@ -112,12 +130,6 @@ class DragSelectAutoScroller {
     // The scrollable was moved out of the view instead of removed with it.
     WidgetsBinding.instance.addPostFrameCallback((_) => activity.end());
   }
-
-  /// Where the finger is, or would be at the edge that it's beyond. Null if it's
-  /// not scrolling.
-  Offset? get fingerAtEdge => _ticker.isActive
-      ? _findTarget()?.scrollable.keepBetweenEdges(_finger!)
-      : null;
 
   void _pause() {
     _ticker.stop();
@@ -179,7 +191,7 @@ class DragSelectAutoScroller {
     final before = autoScroll.distanceAfter(_scrollTime);
     _scrollTime += step;
     final distance = autoScroll.distanceAfter(_scrollTime) - before;
-    if (scrollable.scrollTo(edge, distance)) _onScroll();
+    _scrollBy(scrollable, edge, distance);
   }
 
   void _tickGlide(Duration step) {
@@ -188,8 +200,19 @@ class DragSelectAutoScroller {
     final before = glide.distanceAfter(_scrollTime);
     _scrollTime += step;
     final distance = glide.distanceAfter(_scrollTime) - before;
-    if (DragSelectScrollable(scrollable).scrollTo(edge, distance)) _onScroll();
+    _scrollBy(DragSelectScrollable(scrollable), edge, distance);
     if (glide.isOverAfter(_scrollTime)) _pause();
+  }
+
+  void _scrollBy(
+    DragSelectScrollable scrollable,
+    AxisDirection edge,
+    double distance,
+  ) {
+    if (!scrollable.scrollTo(edge, distance)) return;
+    // After the finger was lifted, nothing follows it.
+    if (_drag != null) _moved = scrollable.state;
+    _onScroll();
   }
 
   /// What to scroll and which way, or null if there's nothing to scroll.

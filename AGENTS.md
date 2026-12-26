@@ -10,7 +10,7 @@ version is in `CHANGELOG.md`.
 Work on current stable Flutter (CI uses it), at least Flutter 3.47: the tests and
 `example/` use the `material_ui` package, which needs it. Users of the package
 don't: `lib/` doesn't use Material. The package was last checked on
-Flutter 3.50.3 (Dart 3.14.3). When you check it on a newer stable release, update
+Flutter 3.50.4 (Dart 3.14.4). When you check it on a newer stable release, update
 that version here and in `README.md`'s "Compatibility". From the repository's root:
 
 ```sh
@@ -26,6 +26,9 @@ If you changed `example/`, also run `flutter analyze` in `example/`.
 All of them must pass after your last change and before every push; never skip
 the pre-push hook (`--no-verify`). CI (`.github/workflows/main.yml`) runs
 format, analyze (here and in `example/`), test and the publish dry-run on every PR.
+Its `minimum-flutter` job also analyzes `lib/` on the oldest Flutter that
+`pubspec.yaml` allows, so a newer Flutter API in `lib/` fails there even if
+everything passes here.
 
 ## Structure
 
