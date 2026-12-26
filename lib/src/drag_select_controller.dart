@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -189,16 +190,21 @@ class SelectionDrag {
     required bool unselects,
   })  : _startIndex = startIndex,
         _unselects = unselects,
-        _selectionBefore = _controller.selectedIndexes;
+        _selectionBefore = Set.of(_controller.selectedIndexes);
 
   final DragSelectController _controller;
   final int _startIndex;
   final bool _unselects;
+
+  /// The selection before the drag, which pulling back restores.
   final Set<int> _selectionBefore;
 
-  /// What `canSelect` said about the items between the start and
-  /// [currentIndex].
-  var _answers = const <int, bool>{};
+  /// The selection that the last step resulted in.
+  ///
+  /// Never modified, because the controller handed it out. It's kept without the
+  /// view that the controller puts around it, because Dart copies a plain set
+  /// much faster, and each step makes a copy.
+  late Set<int> _selection = _selectionBefore;
 
   /// The last index the drag moved to, or null before the first step.
   int? _currentIndex;
@@ -223,15 +229,10 @@ class SelectionDrag {
   void moveTo(int index, {required bool Function(int index)? canSelect}) {
     if (!isActive || index == _currentIndex) return;
 
-    // Every step starts over from the selection before the drag. That's what
-    // restores items when pulling back. The answers so far stay right, even
-    // with a limit, because each one only depends on the items before it.
-    final selection = Set.of(_selectionBefore);
-    _controller._runWithSelection(
-      selection,
-      () => _changeItemsUpTo(index, selection, canSelect),
-    );
+    final selection =
+        _unselects ? _unselectUpTo(index) : _selectUpTo(index, canSelect);
     _currentIndex = index;
+    _selection = selection;
     _controller._applyDragStep(selection);
   }
 
@@ -240,22 +241,46 @@ class SelectionDrag {
     if (isActive) _controller._activeDrag = null;
   }
 
-  void _changeItemsUpTo(
-    int index,
-    Set<int> selection,
-    bool Function(int index)? canSelect,
-  ) {
-    final answers = <int, bool>{};
-    final step = index < _startIndex ? -1 : 1;
-    for (var i = _startIndex; i != index + step; i += step) {
-      if (_unselects) {
-        selection.remove(i);
-      } else if (!selection.contains(i)) {
-        final isAllowed =
-            canSelect == null || (answers[i] = _answers[i] ?? canSelect(i));
-        if (isAllowed) selection.add(i);
-      }
+  /// The selection before the drag, without the items up to [index].
+  Set<int> _unselectUpTo(int index) {
+    final selection = Set.of(_selectionBefore);
+    final last = math.max(_startIndex, index);
+    for (var i = math.min(_startIndex, index); i <= last; i++) {
+      selection.remove(i);
     }
-    _answers = answers;
+    return selection;
+  }
+
+  /// The selection of the last step, with only what changes from there to
+  /// [index]: a long drag has thousands of items, and auto-scroll takes a step
+  /// in almost every frame.
+  ///
+  /// The items that stay between the start and the finger keep what [canSelect]
+  /// said about them. That's right even with a limit, because each answer only
+  /// depends on the items before it.
+  Set<int> _selectUpTo(int index, bool Function(int index)? canSelect) {
+    final selection = Set.of(_selection);
+    final first = math.min(_startIndex, index);
+    final last = math.max(_startIndex, index);
+
+    void selectIfAllowed(int i) {
+      if (selection.contains(i)) return;
+      if (canSelect == null || canSelect(i)) selection.add(i);
+    }
+
+    _controller._runWithSelection(selection, () {
+      if (_currentIndex == null) selectIfAllowed(_startIndex);
+      var i = currentIndex;
+      // Pulls back from what's not on the way to index.
+      while (i < first || i > last) {
+        if (!_selectionBefore.contains(i)) selection.remove(i);
+        i += i > last ? -1 : 1;
+      }
+      while (i != index) {
+        i += i < index ? 1 : -1;
+        selectIfAllowed(i);
+      }
+    });
+    return selection;
   }
 }
