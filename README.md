@@ -178,7 +178,7 @@ DragSelectView(
 
 ## Screen readers
 
-A screen reader can select items with taps and long presses, as by touch. How to say which ones are selected is up to your app, so add it in the `builder`:
+A screen reader can select items with taps and long presses, as by touch. While a tap selects, it reads everything in the `DragSelectItem` as one element. How to say which ones are selected is up to your app, so add it in the `builder`:
 
 ```dart
 DragSelectItem(
