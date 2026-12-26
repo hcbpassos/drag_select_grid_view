@@ -263,7 +263,7 @@ It isn't deprecated, but prefer `DragSelectView`. `DragSelectGridView` only has 
 
 ## Compatibility
 
-Tested on Flutter 3.50.3 (Dart 3.14.3), the latest stable release as of December 2026; CI runs on the latest stable release. Flutter 3.24 (Dart 3.5) is the oldest version the package supports.
+Tested on Flutter 3.50.4 (Dart 3.14.4), the latest stable release as of December 2026; CI runs on the latest stable release. Flutter 3.24 (Dart 3.5) is the oldest version the package supports.
 
 ## Running the example
 
