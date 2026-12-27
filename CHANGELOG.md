@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Make auto-scroll smoother with thousands of small items: each frame does less work to find the items and to extend the selection ([#128](https://github.com/hcbpassos/drag_select_grid_view/issues/128)).
 * Fix the error of a `DragSelectItem` in the `feedback` of a `Draggable` not saying what to do: give `feedback` the tile itself, without `DragSelectItem` ([#127](https://github.com/hcbpassos/drag_select_grid_view/issues/127)).
 
 ## [1.0.0] - 25/12/2026

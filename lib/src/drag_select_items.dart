@@ -21,6 +21,10 @@ class DragSelectItems {
   final VoidCallback _onChange;
   final _indexes = <BuildContext, int>{};
 
+  /// The entries of [_indexes] from the lowest index to the highest, or null if
+  /// they changed since they were sorted.
+  List<MapEntry<BuildContext, int>>? _sortedEntries;
+
   /// The highest index that's known to exist, or -1 if there's none.
   ///
   /// The item may not be built now, if it was scrolled away. If the list got
@@ -40,6 +44,7 @@ class DragSelectItems {
   void add(BuildContext item, int index) {
     if (_indexes[item] != index) {
       _indexes[item] = index;
+      _sortedEntries = null;
       _onChange();
     }
     assert(_debugScheduleCheck());
@@ -48,6 +53,7 @@ class DragSelectItems {
   /// Forgets [item].
   void remove(BuildContext item) {
     _indexes.remove(item);
+    _sortedEntries = null;
     _onChange();
   }
 
@@ -176,11 +182,17 @@ class DragSelectItems {
 
     final rects = <Rect>[];
     for (final item in _indexes.keys.where(_isVisible)) {
+      final wholeRect = _rectOf(item);
+      // Most of the items are in other lines and columns. Skipping them now
+      // saves looking for what cuts each one off.
+      if (!isWithin(wholeRect, mainAxis) && !isWithin(wholeRect, crossAxis)) {
+        continue;
+      }
       final scrollables = _scrollablesAround(item);
       if (!scrollables.contains(scrollable)) continue;
       // Some items are laid out beyond the edges of what scrolls them.
       final rect = scrollables.map(_findVisibleArea).fold(
-            _rectOf(item),
+            wholeRect,
             (rect, visibleArea) => rect.intersect(visibleArea),
           );
       if (!rect.isEmpty) rects.add(rect);
@@ -264,15 +276,19 @@ class DragSelectItems {
       scrollable.mounted && _isVisible(scrollable.context);
 
   /// The first and the last of the visible items, or null if there's none.
+  ///
+  /// It's needed several times per frame of auto-scroll, and there can be
+  /// hundreds of items. So it only looks at whether an item is visible from both
+  /// ends on, until it finds one that is.
   ({MapEntry<BuildContext, int> first, MapEntry<BuildContext, int> last})?
       _findVisibleEnds() {
-    final visible =
-        _indexes.entries.where((entry) => _isVisible(entry.key)).toList();
-    if (visible.isEmpty) return null;
-    return (
-      first: visible.reduce((a, b) => a.value <= b.value ? a : b),
-      last: visible.reduce((a, b) => a.value >= b.value ? a : b),
-    );
+    final entries = _sortedEntries ??= _indexes.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    bool isVisible(MapEntry<BuildContext, int> entry) => _isVisible(entry.key);
+
+    final first = entries.where(isVisible).firstOrNull;
+    if (first == null) return null;
+    return (first: first, last: entries.reversed.firstWhere(isVisible));
   }
 
   /// The closest scrollable that has both items, or null if there's none.

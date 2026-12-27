@@ -439,14 +439,13 @@ void main() {
         createController({4});
         final asked = <int>[];
         final seen = <Set<int>>[];
-        startDrag(5).moveTo(
-          2,
-          canSelect: (i) {
-            asked.add(i);
-            seen.add({...controller.selectedIndexes});
-            return i != 3;
-          },
-        );
+        bool canSelect(int index) {
+          asked.add(index);
+          seen.add({...controller.selectedIndexes});
+          return index != 3;
+        }
+
+        startDrag(5, canSelect: canSelect).moveTo(2, canSelect: canSelect);
         expect(asked, [5, 3, 2]);
         expect(seen, [
           {4},
@@ -637,7 +636,12 @@ void main() {
           final expected = fromScratch(end);
           final reason = "round $round: from $start to $end, $before selected, "
               "$locked locked, limit $limit, unselects: $unselects";
-          expect(controller.selectedIndexes, expected, reason: reason);
+          // The order too: apps may show the items as they were selected.
+          expect(
+            controller.selectedIndexes.toList(),
+            expected.toList(),
+            reason: reason,
+          );
           final changed = previous.length != expected.length ||
               !previous.containsAll(expected);
           expect(notifications, changed ? 1 : 0, reason: reason);
