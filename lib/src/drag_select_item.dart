@@ -22,7 +22,8 @@ import 'drag_select_scope.dart';
 ///
 /// Screen readers can tap and long-press the item when the user can. While a
 /// tap would change the selection, they read what's in the item as one element,
-/// but a handler that wraps the item may be another one. They don't say whether it's selected: for that, put a [Semantics] with
+/// but a handler that wraps the item may be another one. They don't say whether
+/// it's selected: for that, put a [Semantics] with
 /// [SemanticsProperties.selected] in [builder].
 class DragSelectItem extends StatelessWidget {
   /// Creates the item at [index].

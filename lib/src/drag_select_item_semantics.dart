@@ -6,8 +6,8 @@ import 'package:flutter/widgets.dart';
 /// already has one, and keeps the label of the content with the item's actions.
 ///
 /// A [Semantics] around the content would be simpler. But when both have the
-/// same action, Flutter keeps them apart, and a screen reader stops twice at the
-/// item: once at the content, and once at something without a label.
+/// same action, Flutter keeps them apart, and a screen reader stops twice at
+/// the item: once at the content, and once at something without a label.
 ///
 /// Internal to the package: it must not be exported.
 class DragSelectItemSemantics extends SingleChildRenderObjectWidget {
@@ -52,8 +52,8 @@ class _RenderItemSemantics extends RenderProxyBox {
   set handlesTaps(bool handlesTaps) {
     if (handlesTaps == _handlesTaps) return;
     _handlesTaps = handlesTaps;
-    markNeedsSemanticsUpdate();
     _updateMerging();
+    markNeedsSemanticsUpdate();
   }
 
   VoidCallback? _onLongPress;
@@ -71,6 +71,10 @@ class _RenderItemSemantics extends RenderProxyBox {
   var _isUpdateScheduled = false;
 
   var _isMerging = false;
+
+  /// Starts or stops merging the content, if needed.
+  ///
+  /// Mark the item for a semantics update after this, never before.
   void _updateMerging() {
     final isMerging = _handlesTaps && _contentHasLabelApart;
     if (isMerging == _isMerging) return;
@@ -78,7 +82,10 @@ class _RenderItemSemantics extends RenderProxyBox {
     // Flutter fails when what it has of a scroll view starts or stops being
     // merged, so the content starts over.
     child?.clearSemantics();
-    markNeedsSemanticsUpdate();
+    // While it merges, the item is a semantics boundary. If something already
+    // queued it for an update as one, Flutter before 3.50 fails when it stops
+    // being one, unless what's around it is marked before the item is.
+    parent?.markNeedsSemanticsUpdate();
   }
 
   @override

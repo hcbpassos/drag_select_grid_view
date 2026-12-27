@@ -513,6 +513,26 @@ void main() {
               child: child,
             ),
         "no handler": (child) => child,
+        "a card and a checkbox": (child) => Card(
+              child: Column(
+                children: [
+                  Expanded(child: child),
+                  Checkbox(
+                    value: false,
+                    onChanged: (_) => fail("The checkbox was changed."),
+                  ),
+                ],
+              ),
+            ),
+        "a button without a label": (child) => Column(
+              children: [
+                Expanded(child: child),
+                IconButton(
+                  onPressed: () => fail("The button was pressed."),
+                  icon: const Icon(Icons.info),
+                ),
+              ],
+            ),
         "a card with handlers": (child) => Card(
               child: InkWell(
                 onTap: () => fail("The content was tapped."),
@@ -618,6 +638,44 @@ void main() {
         tester.semantics.longPress(find.semantics.byLabel("1: false"));
         await tester.pump();
         expect(tester.getSemantics(find.text("1: true")).id, id);
+        semantics.dispose();
+      });
+
+      testWidgets("Content that changes as it stops being one is apart again.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => GestureDetector(
+                onTap: () {},
+                child: Column(
+                  children: [
+                    Text("Item $i"),
+                    TextButton(onPressed: () {}, child: Text("Button $i")),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        controller.enterSelectionMode();
+        await tester.pumpAndSettle();
+        expect(labels(tester), contains("Item 1\nButton 1"));
+
+        // What an animation in the content does, before the item is built.
+        for (var i = 0; i < 4; i++) {
+          tester.renderObject(find.text("Item $i")).markNeedsSemanticsUpdate();
+        }
+        controller.clear();
+        await tester.pumpAndSettle();
+        expect(
+          labels(tester),
+          unorderedEquals([
+            for (var i = 0; i < 4; i++) ...["Item $i", "Button $i"],
+          ]),
+        );
         semantics.dispose();
       });
 
