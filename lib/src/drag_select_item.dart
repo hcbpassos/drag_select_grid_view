@@ -16,7 +16,9 @@ import 'drag_select_scope.dart';
 /// A handler that wraps this widget isn't affected: that's where to put, for
 /// example, a long press that works while selecting too, with an empty
 /// [DragSelectView.dragTriggers]. A [Hero] goes inside [builder], because
-/// Flutter shows it outside the view while it flies.
+/// Flutter shows it outside the view while it flies. The same happens to the
+/// [Draggable.feedback] of a [Draggable]: give it what [builder] returns, not
+/// this widget.
 ///
 /// Screen readers can tap and long-press the item when the user can. They don't
 /// say whether it's selected: for that, put a [Semantics] with
@@ -111,7 +113,10 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
       'A DragSelectItem must be inside a DragSelectView. Wrap the grid, list '
       'or scroll view that has the item in a DragSelectView. If the item is in '
       'a Hero, put the Hero inside its builder instead: Flutter shows what a '
-      'Hero has outside the DragSelectView while it flies.',
+      'Hero has outside the DragSelectView while it flies. If the item is in '
+      'the feedback of a Draggable, use there what its builder returns, without '
+      'the DragSelectItem: Flutter shows the feedback outside the '
+      'DragSelectView too.',
     );
     // Without a view, a release build still shows the item.
     final items = scope?.items;
