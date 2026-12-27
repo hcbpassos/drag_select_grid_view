@@ -830,6 +830,34 @@ void main() {
         });
       }
 
+      testWidgets("Text with an icon in it and a tap handler is one.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.enterSelectionMode();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => GestureDetector(
+                onTap: () {},
+                child: Text.rich(
+                  TextSpan(
+                    text: "Item $i",
+                    children: const [WidgetSpan(child: Icon(Icons.info))],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final items = tester.semantics.simulatedAccessibilityTraversal();
+        expect(items, hasLength(4));
+        expect(items, everyElement(isSemantics(hasTapAction: true)));
+        expect(labels(tester), everyElement(startsWith("Item ")));
+        semantics.dispose();
+      });
+
       testWidgets("Content with two images that have labels is one.",
           (tester) async {
         final semantics = tester.ensureSemantics();
@@ -842,9 +870,12 @@ void main() {
                 children: [
                   for (final name in ["A", "B"])
                     Semantics(
-                      image: true,
-                      label: "$name $i",
-                      child: const SizedBox.square(dimension: 50),
+                      hint: "Photo",
+                      child: Semantics(
+                        image: true,
+                        label: "$name $i",
+                        child: const SizedBox.square(dimension: 50),
+                      ),
                     ),
                 ],
               ),

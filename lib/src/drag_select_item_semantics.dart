@@ -176,12 +176,8 @@ class _RenderItemSemantics extends RenderProxyBox {
       return [config];
     }
 
-    final parts = <SemanticsConfiguration>[];
-    super.visitChildrenForSemantics(
-        (child) => parts.addAll(visit(child, false)));
-    final config = SemanticsConfiguration();
-    if (_onLongPress != null) config.onLongPress = () {};
-    merge(config, parts);
+    // It has a single child, so there's nothing left to merge here.
+    super.visitChildrenForSemantics((child) => visit(child, false));
     return isSplit && hasText;
   }
 
