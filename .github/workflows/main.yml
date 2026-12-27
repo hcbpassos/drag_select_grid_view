@@ -56,6 +56,22 @@ jobs:
     - name: Run tests
       run: flutter test
 
+  test-older-flutter:
+    # Flutter's own bugs differ between versions, and apps don't all use the latest one. This is the oldest that the
+    # tests support: material_ui needs it.
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.47.0
+        cache: true
+    - name: Get dependencies
+      run: flutter pub get
+    - name: Run tests
+      run: flutter test
+
   toolchains-test:
     # The agents' toolchains script (.sprinkler/toolchains.sh) against stubs: no download, no Flutter, no root.
     runs-on: ubuntu-latest
