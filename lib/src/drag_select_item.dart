@@ -20,8 +20,10 @@ import 'drag_select_scope.dart';
 /// [Draggable.feedback] of a [Draggable]: give it what [builder] returns, not
 /// this widget.
 ///
-/// Screen readers can tap and long-press the item when the user can. They don't
-/// say whether it's selected: for that, put a [Semantics] with
+/// Screen readers can tap and long-press the item when the user can. While a
+/// tap would change the selection, they read what's in the item as one element,
+/// but a handler that wraps the item may be another one. They don't say whether
+/// it's selected: for that, put a [Semantics] with
 /// [SemanticsProperties.selected] in [builder].
 class DragSelectItem extends StatelessWidget {
   /// Creates the item at [index].
@@ -131,6 +133,7 @@ class _ItemTouchAreaState extends State<_ItemTouchArea> {
           : DragSelectItemTag(items: items, index: widget.index),
       behavior: HitTestBehavior.opaque,
       child: DragSelectItemSemantics(
+        handlesTaps: tapsSelect,
         onLongPress: longPressSelects ? _handleLongPress : null,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

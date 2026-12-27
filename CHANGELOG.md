@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fix screen readers stopping twice at an item while selecting, once without its label, when its content has a tap handler or is a `Card`: the item is now one element, with its label and its actions ([#126](https://github.com/hcbpassos/drag_select_grid_view/issues/126)).
 * Make auto-scroll smoother with thousands of small items: each frame does less work to find the items and to extend the selection ([#128](https://github.com/hcbpassos/drag_select_grid_view/issues/128)).
 * Fix the error of a `DragSelectItem` in the `feedback` of a `Draggable` not saying what to do: give `feedback` the tile itself, without `DragSelectItem` ([#127](https://github.com/hcbpassos/drag_select_grid_view/issues/127)).
 
