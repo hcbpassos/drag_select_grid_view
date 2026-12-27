@@ -1,3 +1,7 @@
+## Unreleased
+
+* Fix the error of a `DragSelectItem` in the `feedback` of a `Draggable` not saying what to do: give `feedback` the tile itself, without `DragSelectItem` ([#127](https://github.com/hcbpassos/drag_select_grid_view/issues/127)).
+
 ## [1.0.0] - 25/12/2026
 
 **Breaking change** if you come from 0.7: the API is new. You keep your own grid, list or scroll view, and add the selection to it with `DragSelectView`. The [migration guide](https://github.com/hcbpassos/drag_select_grid_view/blob/master/MIGRATION.md) has every old name with its replacement, and what behaves differently. All that's new is listed under 1.0.0-dev.1, below.
