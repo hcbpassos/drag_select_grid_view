@@ -755,33 +755,40 @@ void main() {
         semantics.dispose();
       });
 
-      testWidgets("A plain item stays one with the label and state around it.",
-          (tester) async {
-        final semantics = tester.ensureSemantics();
-        await tester.pumpWidget(
-          createGrid(
-            (i) => Semantics(
-              label: "Photo",
-              selected: i == 1,
-              child: DragSelectItem(
-                index: i,
-                builder: (_, __) => Text("Item $i"),
+      for (final hasLongPress in [false, true]) {
+        testWidgets(
+            "An item stays one with the label and state around it, "
+            "${hasLongPress ? "with" : "without"} a long-press handler inside.",
+            (tester) async {
+          final semantics = tester.ensureSemantics();
+          await tester.pumpWidget(
+            createGrid(
+              (i) => Semantics(
+                label: "Photo",
+                selected: i == 1,
+                child: DragSelectItem(
+                  index: i,
+                  builder: (_, __) => GestureDetector(
+                    onLongPress: hasLongPress ? () {} : null,
+                    child: Text("Item $i"),
+                  ),
+                ),
               ),
             ),
-          ),
-        );
-        controller.enterSelectionMode();
-        await tester.pumpAndSettle();
-        expect(
-          labels(tester),
-          [for (var i = 0; i < 4; i++) "Photo\nItem $i"],
-        );
-        expect(
-          tester.getSemantics(find.text("Item 1")),
-          isSemantics(hasTapAction: true, isSelected: true),
-        );
-        semantics.dispose();
-      });
+          );
+          controller.enterSelectionMode();
+          await tester.pumpAndSettle();
+          expect(
+            labels(tester),
+            [for (var i = 0; i < 4; i++) "Photo\nItem $i"],
+          );
+          expect(
+            tester.getSemantics(find.text("Item 1")),
+            isSemantics(hasTapAction: true, isSelected: true),
+          );
+          semantics.dispose();
+        });
+      }
 
       final texts = <String, (Widget, Matcher)>{
         "label": (
