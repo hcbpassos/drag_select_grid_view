@@ -636,7 +636,7 @@ void main() {
         await tester.pumpWidget(createGrid(createItem));
         final id = tester.getSemantics(find.text("1: false")).id;
         tester.semantics.longPress(find.semantics.byLabel("1: false"));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(tester.getSemantics(find.text("1: true")).id, id);
         semantics.dispose();
       });
@@ -752,6 +752,100 @@ void main() {
             isSemantics(label: "Item 1", hasTapAction: true),
           );
         }
+        semantics.dispose();
+      });
+
+      testWidgets("A plain item stays one with the label and state around it.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => Semantics(
+              label: "Photo",
+              selected: i == 1,
+              child: DragSelectItem(
+                index: i,
+                builder: (_, __) => Text("Item $i"),
+              ),
+            ),
+          ),
+        );
+        controller.enterSelectionMode();
+        await tester.pumpAndSettle();
+        expect(
+          labels(tester),
+          [for (var i = 0; i < 4; i++) "Photo\nItem $i"],
+        );
+        expect(
+          tester.getSemantics(find.text("Item 1")),
+          isSemantics(hasTapAction: true, isSelected: true),
+        );
+        semantics.dispose();
+      });
+
+      final texts = <String, (Widget, Matcher)>{
+        "label": (
+          Semantics(label: "Text", child: const SizedBox.expand()),
+          isSemantics(label: "Text", hasTapAction: true),
+        ),
+        "value": (
+          Semantics(value: "Text", child: const SizedBox.expand()),
+          isSemantics(value: "Text", hasTapAction: true),
+        ),
+        "hint": (
+          Semantics(hint: "Text", child: const SizedBox.expand()),
+          isSemantics(hint: "Text", hasTapAction: true),
+        ),
+        "tooltip": (
+          Semantics(tooltip: "Text", child: const SizedBox.expand()),
+          isSemantics(tooltip: "Text", hasTapAction: true),
+        ),
+      };
+      for (final MapEntry(key: name, value: (child, matcher))
+          in texts.entries) {
+        testWidgets("The $name of content with a tap handler is the item's.",
+            (tester) async {
+          final semantics = tester.ensureSemantics();
+          controller.enterSelectionMode();
+          await tester.pumpWidget(
+            createGrid(
+              (i) => DragSelectItem(
+                index: i,
+                builder: (_, __) => GestureDetector(onTap: () {}, child: child),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final items = tester.semantics.simulatedAccessibilityTraversal();
+          expect(items, hasLength(4));
+          expect(items, everyElement(matcher));
+          semantics.dispose();
+        });
+      }
+
+      testWidgets("Content with two images that have labels is one.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.enterSelectionMode();
+        await tester.pumpWidget(
+          createGrid(
+            (i) => DragSelectItem(
+              index: i,
+              builder: (_, __) => Column(
+                children: [
+                  for (final name in ["A", "B"])
+                    Semantics(
+                      image: true,
+                      label: "$name $i",
+                      child: const SizedBox.square(dimension: 50),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(labels(tester), [for (var i = 0; i < 4; i++) "A $i\nB $i"]);
         semantics.dispose();
       });
 

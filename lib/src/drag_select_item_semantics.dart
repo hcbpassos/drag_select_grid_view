@@ -22,7 +22,7 @@ class DragSelectItemSemantics extends SingleChildRenderObjectWidget {
   /// Whether the item gets the taps, and its content no touches at all.
   ///
   /// Flutter leaves out the actions of the content then, but still keeps apart
-  /// what had them. So the item merges its content, if that has a label apart.
+  /// what had them. So the item merges its content if that splits it.
   final bool handlesTaps;
 
   /// Called when a screen reader long-presses the item.
@@ -66,8 +66,8 @@ class _RenderItemSemantics extends RenderProxyBox {
   /// Whether the content had the action when it was last looked at.
   var _contentHasAction = false;
 
-  /// Whether the content had a label apart when it was last looked at.
-  var _contentHasLabelApart = false;
+  /// Whether the content was split when it was last looked at.
+  var _isContentSplit = false;
   var _isUpdateScheduled = false;
 
   var _isMerging = false;
@@ -76,7 +76,7 @@ class _RenderItemSemantics extends RenderProxyBox {
   ///
   /// Mark the item for a semantics update after this, never before.
   void _updateMerging() {
-    final isMerging = _handlesTaps && _contentHasLabelApart;
+    final isMerging = _handlesTaps && _isContentSplit;
     if (isMerging == _isMerging) return;
     _isMerging = isMerging;
     // Flutter fails when what it has of a scroll view starts or stops being
@@ -120,7 +120,7 @@ class _RenderItemSemantics extends RenderProxyBox {
       _isUpdateScheduled = false;
       if (!attached || !hasSize) return;
       if (_onLongPress != null) _contentHasAction = _findActionInContent();
-      if (_handlesTaps) _contentHasLabelApart = _findLabelApartInContent();
+      if (_handlesTaps) _isContentSplit = _findSplitInContent();
       _updateMerging();
       markNeedsSemanticsUpdate();
     });
@@ -128,32 +128,61 @@ class _RenderItemSemantics extends RenderProxyBox {
 
   bool _hasContentChanged() =>
       _onLongPress != null && _findActionInContent() != _contentHasAction ||
-      _handlesTaps && _findLabelApartInContent() != _contentHasLabelApart;
+      _handlesTaps && _findSplitInContent() != _isContentSplit;
 
-  /// Whether the content has a label that Flutter keeps apart from the item's
-  /// actions: in something with the same actions, or that's always apart, such
-  /// as a card.
-  bool _findLabelApartInContent() {
-    var hasLabelApart = false;
-    void visit(RenderObject object, bool isApart) {
-      if (hasLabelApart) return;
-      final config = SemanticsConfiguration();
-      object.describeSemanticsConfiguration(config);
-      final isObjectApart = isApart ||
-          config.isSemanticBoundary ||
-          config.explicitChildNodes ||
-          config.onTap != null ||
-          config.onLongPress != null && _onLongPress != null;
-      hasLabelApart = isObjectApart &&
-          (object is RenderParagraph ||
-              config.label.isNotEmpty ||
-              config.value.isNotEmpty ||
-              config.tooltip.isNotEmpty);
-      object.visitChildrenForSemantics((child) => visit(child, isObjectApart));
+  /// Whether Flutter would keep some of the content apart from the item, and the
+  /// content has a text to read.
+  ///
+  /// Without a text, what's around the item may have it, and merging the content
+  /// would take the actions away from there.
+  bool _findSplitInContent() {
+    var isSplit = false;
+    var hasText = false;
+
+    /// Merges [parts] into [config] as Flutter does: what has the same action or
+    /// state as something else stays apart.
+    void merge(
+      SemanticsConfiguration config,
+      List<SemanticsConfiguration> parts,
+    ) {
+      for (final (i, part) in parts.indexed) {
+        isSplit = isSplit ||
+            config.explicitChildNodes ||
+            !config.isCompatibleWith(part) ||
+            parts.take(i).any((other) => !part.isCompatibleWith(other));
+      }
+      if (!isSplit) parts.forEach(config.absorb);
     }
 
-    super.visitChildrenForSemantics((child) => visit(child, false));
-    return hasLabelApart;
+    /// Returns what [object] and its content leave for what's above to merge.
+    List<SemanticsConfiguration> visit(RenderObject object, bool isBlocked) {
+      final config = SemanticsConfiguration();
+      object.describeSemanticsConfiguration(config);
+      final isContentBlocked = isBlocked || config.isBlockingUserActions;
+      config.isBlockingUserActions = isContentBlocked;
+      hasText = hasText ||
+          object is RenderParagraph ||
+          config.label.isNotEmpty ||
+          config.value.isNotEmpty ||
+          config.hint.isNotEmpty ||
+          config.tooltip.isNotEmpty;
+      final parts = <SemanticsConfiguration>[];
+      object.visitChildrenForSemantics(
+        (child) => parts.addAll(visit(child, isContentBlocked)),
+      );
+      if (config.isSemanticBoundary) isSplit = true;
+      if (!config.hasBeenAnnotated && !config.explicitChildNodes) return parts;
+      merge(config, parts);
+      return [config];
+    }
+
+    final parts = <SemanticsConfiguration>[];
+    super.visitChildrenForSemantics(
+        (child) => parts.addAll(visit(child, false)));
+    final config = SemanticsConfiguration();
+    if (_onLongPress != null) config.onLongPress = () {};
+    merge(config, parts);
+    return isSplit && hasText;
   }
 
   /// Whether something as large as the item, or nearly, gets its long presses.
