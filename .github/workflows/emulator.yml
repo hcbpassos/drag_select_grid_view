@@ -1,0 +1,87 @@
+name: Emulator test
+run-name: Emulator test ${{ inputs.label }}
+# Runs a test script on the example app in an Android emulator, and keeps its screenshots, recording and logs.
+# Started by hand or by a maintainer's tool, never by a PR. The script comes with the start, so a test for one PR
+# doesn't have to be committed. The job gets no secrets and a read-only token.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag, commit or PR (refs/pull/N/head) to test
+        required: true
+        default: master
+      script:
+        description: The test, a Python script. It gets APK, APP_ID and OUT, and drives the emulator with adb
+        required: true
+      label:
+        description: Shown in the run's name, so that its starter finds it
+        default: by hand
+      image:
+        description: The emulator's system image
+        default: system-images;android-37.0;google_apis_playstore;x86_64
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IMAGE: ${{ inputs.image }}
+      SCRIPT: ${{ inputs.script }}
+      APP_ID: dev.emulatortest.example_app
+      OUT: ${{ github.workspace }}/out
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref }}
+        persist-credentials: false
+    - name: Download the emulator while the app builds
+      run: |
+        mkdir -p "$OUT" "$ANDROID_AVD_HOME"
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        (yes | "$SDK" --licenses > /dev/null; "$SDK" emulator platform-tools "$IMAGE" > "$OUT/sdk.log" 2>&1; echo "rc=$? secs=$SECONDS" > "$RUNNER_TEMP/sdk.done") &
+    - uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        # No cache: the tested code may be a contributor's, and CI reads the same caches.
+        cache: false
+    - name: Build the example
+      working-directory: example
+      run: |
+        flutter create --platforms=android --org "${APP_ID%.*}" --project-name "${APP_ID##*.}" .
+        flutter build apk --debug --target-platform android-x64
+        echo "APK=$PWD/build/app/outputs/flutter-apk/app-debug.apk" >> "$GITHUB_ENV"
+    - name: Start the emulator
+      run: |
+        until [ -f "$RUNNER_TEMP/sdk.done" ]; do sleep 1; done
+        cat "$RUNNER_TEMP/sdk.done"; grep -q '^rc=0' "$RUNNER_TEMP/sdk.done" || { tail -20 "$OUT/sdk.log"; exit 1; }
+        echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n test -k "$IMAGE" -d pixel
+        # The screen of a common phone: 360 x 780 dp
+        printf '%s\n' hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=480 hw.ramSize=4096 hw.keyboard=yes >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+        ADB="$ANDROID_HOME/platform-tools/adb"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        # adb makes its key when it first starts, and the emulator reads it when it starts: at the same time, the
+        # emulator can miss it and then refuses adb for good.
+        "$ADB" start-server; until [ -s ~/.android/adbkey.pub ]; do sleep 1; done; echo "adb key ready"
+        nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -accel on > "$OUT/emulator.log" 2>&1 &
+        EMULATOR=$!
+        until [ "$("$ADB" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; do
+          kill -0 "$EMULATOR" 2> /dev/null && [ "$SECONDS" -lt 420 ] || { echo "no boot after $SECONDS s"; tail -20 "$OUT/emulator.log"; exit 1; }
+          sleep 2
+        done
+        echo "booted after $SECONDS s"
+    - name: Run the test
+      run: |
+        printf '%s' "$SCRIPT" > "$RUNNER_TEMP/test.py"
+        python3 "$RUNNER_TEMP/test.py"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: emulator-test
+        path: out
+        retention-days: 7
