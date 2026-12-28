@@ -1,7 +1,7 @@
 import 'package:drag_select_grid_view/drag_select_grid_view.dart';
 import 'package:drag_select_grid_view/src/drag_select_controller.dart'
     show DragSelectControllerGestures;
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -830,6 +830,41 @@ void main() {
         });
       }
 
+      testWidgets("Content that animates is only looked at once per frame.",
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        controller.enterSelectionMode();
+        final scale = ValueNotifier(1.0);
+        addTearDown(scale.dispose);
+        var looks = 0;
+        await tester.pumpWidget(
+          createView(
+            child: DragSelectItem(
+              index: 0,
+              builder: (_, __) => ValueListenableBuilder(
+                valueListenable: scale,
+                builder: (_, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: _SemanticsCounter(
+                  onDescribe: () => looks++,
+                  child: const Text("Item"),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Flutter itself doesn't ask again what didn't change.
+        for (final value in [0.9, 0.8]) {
+          looks = 0;
+          scale.value = value;
+          await tester.pump();
+          expect(looks, 1);
+        }
+        semantics.dispose();
+      });
+
       testWidgets("Text with an icon in it and a tap handler is one.",
           (tester) async {
         final semantics = tester.ensureSemantics();
@@ -1299,5 +1334,28 @@ class _KeptAliveState extends State<_KeptAlive>
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
+  }
+}
+
+/// Calls [onDescribe] whenever something asks what its semantics are.
+class _SemanticsCounter extends SingleChildRenderObjectWidget {
+  const _SemanticsCounter({required this.onDescribe, required super.child});
+
+  final VoidCallback onDescribe;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSemanticsCounter(onDescribe);
+}
+
+class _RenderSemanticsCounter extends RenderProxyBox {
+  _RenderSemanticsCounter(this.onDescribe);
+
+  final VoidCallback onDescribe;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    onDescribe();
   }
 }
