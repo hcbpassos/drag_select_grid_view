@@ -68,7 +68,7 @@ class _RenderItemSemantics extends RenderProxyBox {
 
   /// Whether the content was split when it was last looked at.
   var _isContentSplit = false;
-  var _isUpdateScheduled = false;
+  var _isCheckScheduled = false;
 
   var _isMerging = false;
 
@@ -110,25 +110,28 @@ class _RenderItemSemantics extends RenderProxyBox {
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
     super.visitChildrenForSemantics(visitor);
-    if (hasSize) _scheduleUpdateIfContentChanged();
+    _scheduleContentCheck();
   }
 
-  void _scheduleUpdateIfContentChanged() {
-    if (_isUpdateScheduled || !_hasContentChanged()) return;
-    _isUpdateScheduled = true;
+  /// Looks at the content after this frame, and updates the item if needed.
+  ///
+  /// Flutter visits the content several times in a frame, and looking at it is
+  /// slow when many items are animating, so it's only done once.
+  void _scheduleContentCheck() {
+    if (_isCheckScheduled) return;
+    _isCheckScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      _isUpdateScheduled = false;
+      _isCheckScheduled = false;
       if (!attached || !hasSize) return;
+      final hadAction = _contentHasAction;
+      final wasSplit = _isContentSplit;
       if (_onLongPress != null) _contentHasAction = _findActionInContent();
       if (_handlesTaps) _isContentSplit = _findSplitInContent();
+      if (_contentHasAction == hadAction && _isContentSplit == wasSplit) return;
       _updateMerging();
       markNeedsSemanticsUpdate();
     });
   }
-
-  bool _hasContentChanged() =>
-      _onLongPress != null && _findActionInContent() != _contentHasAction ||
-      _handlesTaps && _findSplitInContent() != _isContentSplit;
 
   /// Whether Flutter would keep some of the content apart from the item, and the
   /// content has a text to read.
