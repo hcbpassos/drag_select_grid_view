@@ -1,4 +1,4 @@
-## Unreleased
+## [1.0.2] - 29/12/2026
 
 * Make auto-scroll do a little less work in each frame while an accessibility service is on, when items animate as they're selected ([#136](https://github.com/hcbpassos/drag_select_grid_view/issues/136)).
 
